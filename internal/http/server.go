@@ -4,6 +4,7 @@ package http
 import (
 	"context"
 	"io/fs"
+	stdlog "log"
 	"net"
 	"net/http"
 	"net/netip"
@@ -80,6 +81,7 @@ func newServer(log zerolog.Logger, cfg *config.Config, store serverStore, build 
 		WriteTimeout:   10 * time.Minute,
 		IdleTimeout:    2 * time.Minute,
 		MaxHeaderBytes: maxHeaderBytes,
+		ErrorLog:       stdlog.New(serverErrorWriter{log: s.log}, "", 0),
 	}
 
 	return s, nil
@@ -191,6 +193,19 @@ func newClientConfig(cfg *config.Config) clientConfig {
 			Max:     int64(cfg.Limits.MaxTTL / time.Second),
 		},
 	}
+}
+
+// serverErrorWriter takes the lines net/http logs on its own, like a failed accept or a superfluous
+// WriteHeader, which would otherwise go to the standard logger: unstructured and past the log file.
+// None of them holds a request's path, headers or body.
+type serverErrorWriter struct {
+	log zerolog.Logger
+}
+
+func (w serverErrorWriter) Write(p []byte) (int, error) {
+	w.log.Error().Str("error", strings.TrimSpace(string(p))).Msg("http server error")
+
+	return len(p), nil
 }
 
 // redirectToBaseURL sends a request for the base URL without its trailing slash to the base URL.

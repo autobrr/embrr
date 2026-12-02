@@ -513,3 +513,28 @@ func TestNewSecretID(t *testing.T) {
 
 	assert.Len(t, counts, len(secret.IDAlphabet), "every character shows up")
 }
+
+func TestServer_ErrorLog(t *testing.T) {
+	var buf bytes.Buffer
+
+	mem := memory.New(zerolog.Nop(), 1<<20)
+	t.Cleanup(func() { _ = mem.Close() })
+
+	s, err := newServer(zerolog.New(&buf), testConfig(t, "/"), mem, fstest.MapFS{})
+	require.NoError(t, err)
+
+	buf.Reset()
+	s.httpServer.ErrorLog.Printf("http: Accept error: %v; retrying in %v", errors.New("too many open files"), 5*time.Millisecond)
+
+	var line struct {
+		Level   string `json:"level"`
+		Module  string `json:"module"`
+		Error   string `json:"error"`
+		Message string `json:"message"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &line), buf.String())
+	assert.Equal(t, "error", line.Level)
+	assert.Equal(t, "http", line.Module)
+	assert.Equal(t, "http server error", line.Message)
+	assert.Equal(t, "http: Accept error: too many open files; retrying in 5ms", line.Error)
+}
