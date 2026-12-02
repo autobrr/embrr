@@ -2,12 +2,14 @@
 # multi-platform image names its index, so it pins every platform at once.
 #
 # The web build is the same on every platform, so it runs once, on the builder's.
-FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c AS web-builder
+FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS web-builder
 
 # The first pnpm call below makes Corepack download the pnpm in packageManager and check it against
 # the hash there. That package then downloads its native binary and checks npm's registry
 # signature on it.
-RUN corepack enable
+#
+# Node 25 and later no longer ship Corepack, so it comes from npm, pinned.
+RUN npm install --global corepack@0.36.0 && corepack enable
 
 WORKDIR /src/web
 
