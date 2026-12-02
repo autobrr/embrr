@@ -15,6 +15,13 @@ import (
 
 const janitorInterval = time.Minute
 
+// entryOverhead is what an entry costs beyond its blob: the map slot for the key and the Secret,
+// the slots the map keeps free, and the id. Measured on Go 1.27 amd64 with 12 character ids and 30
+// byte blobs, the heap grew by 171 to 250 bytes per entry, 32 of them the blob, depending on how
+// full the map was. The cap therefore also bounds the number of entries, and with it the map,
+// which never shrinks.
+const entryOverhead = 256
+
 // Store is safe for concurrent use. Expired secrets are invisible from the moment they expire, and
 // the janitor frees their memory within a minute.
 type Store struct {
@@ -33,8 +40,9 @@ type Store struct {
 
 var _ store.Store = (*Store)(nil)
 
-// New returns a store that holds at most maxSize bytes of blobs, and starts its janitor. Close
-// stops it.
+// New returns a store that holds at most maxSize bytes, counting entryOverhead per secret on top of
+// its blob, and starts its janitor. Close stops it. One entry's overhead is added to maxSize, so a
+// store of maxSize bytes takes a blob of maxSize bytes.
 func New(log zerolog.Logger, maxSize int64) *Store {
 	return newStore(log, maxSize, time.Now)
 }
@@ -43,7 +51,7 @@ func newStore(log zerolog.Logger, maxSize int64, now func() time.Time) *Store {
 	s := &Store{
 		log:     log.With().Str("module", "store").Str("store", "memory").Logger(),
 		entries: map[string]store.Secret{},
-		maxSize: maxSize,
+		maxSize: maxSize + entryOverhead,
 		now:     now,
 		stop:    make(chan struct{}),
 		done:    make(chan struct{}),
@@ -68,7 +76,12 @@ func (s *Store) Store(_ context.Context, id string, secret store.Secret) error {
 		s.delete(id, e)
 	}
 
-	size := int64(len(secret.Blob))
+	// A blob that is a slice of a larger buffer would keep all of it alive.
+	if cap(secret.Blob) > len(secret.Blob) {
+		secret.Blob = append(make([]byte, 0, len(secret.Blob)), secret.Blob...)
+	}
+
+	size := entrySize(secret)
 	if s.size+size > s.maxSize {
 		// Expired secrets still count until the janitor runs, so free them before giving up.
 		s.deleteExpired(now)
@@ -150,7 +163,12 @@ func (s *Store) lookup(id string, tokenHash store.TokenHash) (store.Secret, bool
 
 func (s *Store) delete(id string, e store.Secret) {
 	delete(s.entries, id)
-	s.size -= int64(len(e.Blob))
+	s.size -= entrySize(e)
+}
+
+// entrySize is what the store counts for e.
+func entrySize(e store.Secret) int64 {
+	return int64(cap(e.Blob)) + entryOverhead
 }
 
 func (s *Store) deleteExpired(now time.Time) int {

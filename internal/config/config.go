@@ -160,7 +160,7 @@ type Storage struct {
 }
 
 type StorageMemory struct {
-	// MaxSize caps the bytes of all stored blobs together.
+	// MaxSize caps the bytes of all stored blobs together, plus a fixed overhead per secret.
 	MaxSize Size `koanf:"maxSize"`
 }
 

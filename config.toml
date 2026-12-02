@@ -50,7 +50,8 @@ maxBackups = 3
 type = "memory"
 
 [storage.memory]
-# Total size of all stored secrets. A new secret that does not fit is refused
+# Total size of all stored secrets, counting 256 bytes per secret on top of
+# its size. A new secret that does not fit is refused
 # with 507 until others are read or expire. Must be at least
 # limits.maxSecretSize.
 maxSize = "512MiB"
