@@ -177,7 +177,7 @@ A name the sender picked that starts with a dot is saved with a `_` in front (`.
 
 If the file cannot be written where it should go, it is saved in the temp directory and the path is printed, because the secret cannot be fetched again.
 
-`--max-size` is the largest secret `view` downloads, 256 MiB unless set, written like the server's sizes (`64MiB`, `1GiB`). It keeps a link to a hostile server from filling memory. The server deletes a secret when it hands it over, so one over the limit is gone too.
+`--max-size` is the largest secret `view` downloads, 256 MiB unless set, written like the server's sizes (`64MiB`, `1GiB`). It keeps a link to a hostile server from filling memory. `view` asks for the size before it downloads, so a secret over the limit stays on the server and opens with a larger `--max-size`. A server that sends more than it announced is cut off at the limit too, but then the secret is gone.
 
 `--peek` only checks that the secret is still there and when it expires, without using it up. `--json` prints `{"schema":1,"text","file":null|{"path","name","mime","size"}}`.
 
@@ -187,6 +187,8 @@ If the file cannot be written where it should go, it is saved in the temp direct
 url=$(printf '%s' "$TOKEN" | embrr create --ttl 1h --json | jq -r .url)
 printf '%s' "$url" | embrr view > token.txt
 ```
+
+When the server turns a request away because it is busy or the address is over one of its [limits](#limits), the error says so and says when to try again, if the server told it. Neither `create` nor `view` tries again on its own, and a download that was turned away leaves the secret on the server.
 
 Exit codes: `0` success, `1` runtime or API error (server unreachable, secret not found, already viewed or expired), `2` usage error (bad flag, no server set, malformed link). Errors are one line on stderr. Colour is used only on a terminal and `NO_COLOR` turns it off.
 

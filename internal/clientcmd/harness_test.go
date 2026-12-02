@@ -33,9 +33,17 @@ type testServer struct {
 func startServer(t *testing.T, baseURL string) *testServer {
 	t.Helper()
 
+	return startServerWith(t, baseURL, func(*config.Config) {})
+}
+
+// startServerWith starts a server with the config that configure changes.
+func startServerWith(t *testing.T, baseURL string, configure func(cfg *config.Config)) *testServer {
+	t.Helper()
+
 	cfg := config.DefaultConfig()
 	cfg.Http.BaseURL = baseURL
 	cfg.Limits.MaxSecretSize = testMaxSecretSize
+	configure(cfg)
 
 	mem := memory.New(zerolog.Nop(), 1<<24)
 	t.Cleanup(func() { _ = mem.Close() })

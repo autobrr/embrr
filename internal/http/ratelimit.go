@@ -118,7 +118,7 @@ func (l *rateLimiter) limitRate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if wait := l.take(limiterKey(r)); wait > 0 {
 			setRetryAfter(w, wait)
-			writeError(w, http.StatusTooManyRequests, "too many requests from your address, try again in "+strconv.Itoa(retryAfterSeconds(wait))+"s")
+			writeError(w, http.StatusTooManyRequests, "too many requests from your address")
 			return
 		}
 

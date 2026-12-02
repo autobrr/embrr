@@ -1,12 +1,15 @@
 package client
 
 import (
+	"context"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -33,6 +36,7 @@ func TestClient_Requests(t *testing.T) {
 			io.WriteString(w, `{"id":"Kx7mP2nQa81Z","expiresAt":"2030-01-02T15:04:05Z"}`)
 		case r.Method == http.MethodHead:
 			w.Header().Set(headerExpiresAt, "2030-01-02T15:04:05Z")
+			w.Header().Set("Content-Length", "8")
 		default:
 			w.Header().Set(headerExpiresAt, "2030-01-02T15:04:05Z")
 			io.WriteString(w, "blobdata")
@@ -56,14 +60,16 @@ func TestClient_Requests(t *testing.T) {
 	assert.Equal(t, token.String(), last.Header.Get(headerToken))
 	assert.Equal(t, "embrr/1.2.3", last.Header.Get("User-Agent"))
 	assert.Equal(t, "application/octet-stream", last.Header.Get("Content-Type"))
+	assert.Equal(t, "100-continue", last.Header.Get("Expect"), "the server may refuse before the body is sent")
 
 	_, err = c.Create(t.Context(), token, []byte("blob"), 0)
 	require.NoError(t, err)
 	assert.Empty(t, seen[len(seen)-1].URL.RawQuery)
 
-	expires, err := c.Peek(t.Context(), "Kx7mP2nQa81Z", token)
+	info, err := c.Peek(t.Context(), "Kx7mP2nQa81Z", token)
 	require.NoError(t, err)
-	assert.False(t, expires.IsZero())
+	assert.Equal(t, time.Date(2030, 1, 2, 15, 4, 5, 0, time.UTC), info.ExpiresAt.UTC())
+	assert.EqualValues(t, 8, info.Size, "the size the server sends in Content-Length")
 	assert.Equal(t, http.MethodHead, seen[len(seen)-1].Method)
 
 	blob, _, err := c.Take(t.Context(), "Kx7mP2nQa81Z", token, 100)
@@ -216,4 +222,100 @@ func TestClient_TakeDefaultLimit(t *testing.T) {
 		runtime.ReadMemStats(&after)
 		assert.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(16<<20), "allocated for bytes that never came")
 	})
+}
+
+func TestClient_PeekWithoutSize(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set(headerExpiresAt, "2030-01-02T15:04:05Z")
+	}))
+	defer srv.Close()
+
+	info, err := New(srv.URL, "dev").Peek(t.Context(), "Kx7mP2nQa81Z", secret.NewKey().AccessToken())
+	require.NoError(t, err)
+	assert.EqualValues(t, -1, info.Size, "an older server sends no size")
+}
+
+// countingConn counts the bytes the client writes.
+type countingConn struct {
+	net.Conn
+	n *atomic.Int64
+}
+
+func (c countingConn) Write(p []byte) (int, error) {
+	n, err := c.Conn.Write(p)
+	c.n.Add(int64(n))
+
+	return n, err
+}
+
+func TestClient_RetryAfter(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodPost:
+			// Refused before the body is read, as a limit does.
+			w.Header().Set("Retry-After", "7")
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusTooManyRequests)
+			io.WriteString(w, `{"error":"too many requests from your address"}`)
+		default:
+			w.Header().Set("Retry-After", "10")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			io.WriteString(w, `{"error":"busy"}`)
+		}
+	}))
+	defer srv.Close()
+
+	c := New(srv.URL, "dev")
+	token := secret.NewKey().AccessToken()
+
+	var sent atomic.Int64
+
+	transport := c.http.Transport.(*http.Transport)
+	dial := transport.DialContext
+	transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		conn, err := dial(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+
+		return countingConn{Conn: conn, n: &sent}, nil
+	}
+
+	// Large enough that the refusal arrives while the body would still be on its way.
+	_, err := c.Create(t.Context(), token, make([]byte, 8<<20), 0)
+
+	var apiErr *APIError
+	require.ErrorAs(t, err, &apiErr, "the refusal reaches the caller, not a broken connection")
+	assert.Equal(t, http.StatusTooManyRequests, apiErr.Status)
+	assert.Equal(t, 7*time.Second, apiErr.RetryAfter)
+	assert.Equal(t, "too many requests from your address", apiErr.Message)
+	assert.Less(t, sent.Load(), int64(64<<10), "the body is not sent to a server that refused it")
+
+	_, _, err = c.Take(t.Context(), "Kx7mP2nQa81Z", token, 0)
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusServiceUnavailable, apiErr.Status)
+	assert.Equal(t, 10*time.Second, apiErr.RetryAfter)
+}
+
+func Test_parseRetryAfter(t *testing.T) {
+	now := time.Date(2026, 1, 2, 15, 4, 5, 0, time.UTC)
+
+	tests := []struct {
+		value string
+		want  time.Duration
+	}{
+		{value: "", want: 0},
+		{value: "5", want: 5 * time.Second},
+		{value: " 30 ", want: 30 * time.Second},
+		{value: "0", want: 0},
+		{value: "-3", want: 0},
+		{value: "soon", want: 0},
+		{value: "999999999999", want: maxRetryAfter},
+		{value: "Fri, 02 Jan 2026 15:05:05 GMT", want: time.Minute},
+		{value: "Fri, 02 Jan 2026 15:00:00 GMT", want: 0},
+	}
+
+	for _, tt := range tests {
+		assert.Equalf(t, tt.want, parseRetryAfter(tt.value, now), "%q", tt.value)
+	}
 }

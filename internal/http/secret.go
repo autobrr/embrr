@@ -268,7 +268,7 @@ func errTooLarge(maxSecretSize int64) error {
 
 func writeTooManyTransfers(w http.ResponseWriter) {
 	setRetryAfter(w, transfersRetryAfter)
-	writeError(w, http.StatusTooManyRequests, "too many uploads and downloads from your address at once, try again when one has finished")
+	writeError(w, http.StatusTooManyRequests, "too many uploads and downloads from your address at once")
 }
 
 func writeStoreFull(w http.ResponseWriter) {
@@ -277,7 +277,7 @@ func writeStoreFull(w http.ResponseWriter) {
 
 func writeBusy(w http.ResponseWriter) {
 	setRetryAfter(w, budgetRetryAfter)
-	writeError(w, http.StatusServiceUnavailable, "the server is busy with other uploads and downloads, try again in a few seconds")
+	writeError(w, http.StatusServiceUnavailable, "the server is busy with other uploads and downloads")
 }
 
 // writeNotFound is the one answer for a secret that is missing, expired, viewed or asked for with

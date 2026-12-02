@@ -33,6 +33,9 @@ const (
 
 	// maxErrorMessage bounds the error text kept from a server, in bytes.
 	maxErrorMessage = 200
+
+	// maxRetryAfter bounds the wait a server can ask for, which a link can name.
+	maxRetryAfter = 24 * time.Hour
 )
 
 var (
@@ -47,6 +50,10 @@ var (
 type APIError struct {
 	Status  int
 	Message string
+
+	// RetryAfter is how long the server asked the client to wait, from its Retry-After header, or
+	// zero when it did not say.
+	RetryAfter time.Duration
 }
 
 func (e *APIError) Error() string {
@@ -64,6 +71,14 @@ type TTLConfig struct {
 	Min     int64 `json:"min"`
 	Default int64 `json:"default"`
 	Max     int64 `json:"max"`
+}
+
+// Info is what Peek learns about a secret without consuming it.
+type Info struct {
+	ExpiresAt time.Time
+
+	// Size is the size of the blob a Take would download, or -1 when the server does not say.
+	Size int64
 }
 
 // Created is the answer to a stored secret.
@@ -132,7 +147,14 @@ func (c *Client) Create(ctx context.Context, token secret.Token, blob []byte, tt
 	}
 
 	body := bytes.NewReader(blob)
-	headers := http.Header{"Content-Type": {"application/octet-stream"}}
+
+	// With 100-continue the server can refuse the upload, for a limit or a full store, before the
+	// body is sent. Without it the refusal arrives while the client still sends, and the server
+	// closes the connection under it.
+	headers := http.Header{
+		"Content-Type": {"application/octet-stream"},
+		"Expect":       {"100-continue"},
+	}
 
 	resp, err := c.do(ctx, http.MethodPost, "/secrets", query, body, c.withToken(headers, token))
 	if err != nil {
@@ -156,19 +178,21 @@ func (c *Client) Create(ctx context.Context, token secret.Token, blob []byte, tt
 	return created, nil
 }
 
-// Peek reports when a secret expires without consuming it.
-func (c *Client) Peek(ctx context.Context, id string, token secret.Token) (time.Time, error) {
+// Peek reports when a secret expires and how large it is, without consuming it.
+func (c *Client) Peek(ctx context.Context, id string, token secret.Token) (Info, error) {
 	resp, err := c.do(ctx, http.MethodHead, "/secrets/"+url.PathEscape(id), nil, nil, c.withToken(nil, token))
 	if err != nil {
-		return time.Time{}, err
+		return Info{}, err
 	}
 	defer resp.Body.Close()
 
 	if err := checkSecretStatus(resp, http.StatusOK); err != nil {
-		return time.Time{}, err
+		return Info{}, err
 	}
 
-	return parseExpiresAt(resp), nil
+	// net/http gives -1 for a HEAD answer without Content-Length, as from a server older than the
+	// size in HEAD.
+	return Info{ExpiresAt: parseExpiresAt(resp), Size: resp.ContentLength}, nil
 }
 
 // Take fetches a secret, which deletes it on the server. maxSize caps the blob, and
@@ -255,6 +279,8 @@ func checkStatus(resp *http.Response, want int) error {
 		return &APIError{Status: resp.StatusCode, Message: "redirected, check the server URL and its base path"}
 	}
 
+	retryAfter := parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())
+
 	message := http.StatusText(resp.StatusCode)
 
 	var body struct {
@@ -268,7 +294,26 @@ func checkStatus(resp *http.Response, want int) error {
 		}
 	}
 
-	return &APIError{Status: resp.StatusCode, Message: message}
+	return &APIError{Status: resp.StatusCode, Message: message, RetryAfter: retryAfter}
+}
+
+// parseRetryAfter reads a Retry-After header, in seconds or as an HTTP date. A value that is
+// neither, or in the past, is zero, and a wait longer than maxRetryAfter is cut to it.
+func parseRetryAfter(value string, now time.Time) time.Duration {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0
+	}
+
+	var wait time.Duration
+
+	if seconds, err := strconv.ParseInt(value, 10, 64); err == nil {
+		wait = time.Duration(min(seconds, int64(maxRetryAfter/time.Second))) * time.Second
+	} else if at, err := http.ParseTime(value); err == nil {
+		wait = at.Sub(now).Round(time.Second)
+	}
+
+	return min(max(wait, 0), maxRetryAfter)
 }
 
 // cleanMessage makes the error text of a server safe to print. The server is whatever a link names,
