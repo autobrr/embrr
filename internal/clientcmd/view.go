@@ -77,6 +77,8 @@ func (a *App) commandView() *cobra.Command {
 		Long:    viewLong,
 		Example: viewExample,
 		Args:    maxArgs(1),
+
+		ValidArgsFunction: cobra.NoFileCompletions,
 	}
 
 	opts := &viewOptions{maxSize: client.DefaultMaxResponse}
@@ -86,6 +88,7 @@ func (a *App) commandView() *cobra.Command {
 	command.Flags().BoolVar(&opts.peek, "peek", false, "only check that the secret is there and when it expires, without consuming it")
 	command.Flags().BoolVar(&opts.asJSON, "json", false, "print the result as one JSON object")
 	command.Flags().Var(&opts.maxSize, "max-size", "the largest secret to download, like 64MiB or 1GiB")
+	noFileCompletion(command, "max-size")
 
 	command.RunE = func(cmd *cobra.Command, args []string) error {
 		return a.runView(cmd.Context(), args, opts)

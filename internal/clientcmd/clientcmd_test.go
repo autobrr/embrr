@@ -288,3 +288,46 @@ func TestResolveServer_ConfigFile(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), filepath.Join(h.confDir, "embrr", "config.toml"))
 }
+
+func TestCompletion(t *testing.T) {
+	h := newHarness(t)
+
+	for _, shell := range []string{"bash", "zsh", "fish", "powershell"} {
+		res := h.run("", "completion", shell)
+		require.Equal(t, ExitOK, res.code, shell)
+		assert.Contains(t, res.out, "embrr", shell)
+	}
+
+	res := h.run("", "--help")
+	require.Equal(t, ExitOK, res.code)
+	assert.NotContains(t, res.out, "completion")
+
+	// cobra ends the output of __complete with the directive: 0 lets the shell offer files, 4 does not.
+	tests := []struct {
+		args  []string
+		files bool
+	}{
+		{args: []string{"view", ""}},
+		{args: []string{"create", ""}},
+		{args: []string{"--server", ""}},
+		{args: []string{"create", "--text", ""}},
+		{args: []string{"create", "--ttl", ""}},
+		{args: []string{"create", "--lang", ""}},
+		{args: []string{"view", "--max-size", ""}},
+		{args: []string{"--config", ""}, files: true},
+		{args: []string{"create", "--file", ""}, files: true},
+		{args: []string{"view", "--output", ""}, files: true},
+	}
+
+	for _, tt := range tests {
+		res := h.run("", append([]string{"__complete"}, tt.args...)...)
+		require.Equal(t, ExitOK, res.code, tt.args)
+
+		want := ":4\n"
+		if tt.files {
+			want = ":0\n"
+		}
+
+		assert.Contains(t, res.out, want, tt.args)
+	}
+}

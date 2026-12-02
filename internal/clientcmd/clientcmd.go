@@ -129,7 +129,8 @@ func (a *App) newRootCommand() *cobra.Command {
 	command.SetIn(a.In)
 	command.SetOut(a.Out)
 	command.SetErr(a.Err)
-	command.CompletionOptions.DisableDefaultCmd = true
+	// The packages ship the scripts it prints, so it stays out of the help that lists what a user types.
+	command.CompletionOptions.HiddenDefaultCmd = true
 	command.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
 		return &usageError{msg: err.Error()}
 	})
@@ -137,6 +138,7 @@ func (a *App) newRootCommand() *cobra.Command {
 	global := &globalFlags{}
 	command.PersistentFlags().StringVar(&global.server, "server", "", "server URL, overrides EMBRR_SERVER and the config file")
 	command.PersistentFlags().StringVar(&global.config, "config", "", "path to the config file (default: the embrr/config.toml in your user config directory)")
+	noFileCompletion(command, "server")
 
 	command.AddCommand(a.commandCreate(global), a.commandView(), a.commandVersion())
 
@@ -173,6 +175,16 @@ func (a *App) commandVersion() *cobra.Command {
 	}
 
 	return command
+}
+
+// noFileCompletion stops the shell from offering file names for flags whose value is not a path.
+func noFileCompletion(cmd *cobra.Command, names ...string) {
+	for _, name := range names {
+		// It fails only for a flag the command lacks or one registered twice, a bug the tests hit.
+		if err := cmd.RegisterFlagCompletionFunc(name, cobra.NoFileCompletions); err != nil {
+			panic(err)
+		}
+	}
 }
 
 func noArgs(_ *cobra.Command, args []string) error {

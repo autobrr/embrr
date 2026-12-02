@@ -61,6 +61,8 @@ func (a *App) commandCreate(g *globalFlags) *cobra.Command {
 		Long:    createLong,
 		Example: createExample,
 		Args:    noArgs,
+
+		ValidArgsFunction: cobra.NoFileCompletions,
 	}
 
 	opts := &createOptions{}
@@ -71,6 +73,7 @@ func (a *App) commandCreate(g *globalFlags) *cobra.Command {
 	command.Flags().StringVar(&opts.lang, "lang", "", "language of the recipient's page, like en or pt-BR")
 	command.Flags().BoolVar(&opts.quiet, "quiet", false, "print only the link")
 	command.Flags().BoolVar(&opts.asJSON, "json", false, "print the result as one JSON object")
+	noFileCompletion(command, "text", "ttl", "lang")
 
 	command.RunE = func(cmd *cobra.Command, args []string) error {
 		opts.textSet = cmd.Flags().Changed("text")
