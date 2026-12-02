@@ -475,9 +475,20 @@ export const baseMime = (mime: string): string => trimSpace(mime.split(";", 1)[0
 
 const extensionFor = (mime: string): string => MIME_EXTENSIONS[baseMime(mime)] ?? ".bin";
 
+// unsafeInName mirrors the Go rule: C0, DEL and C1 controls, and the bidi controls that reorder
+// what is shown, so "invoice\u202efdp.sh" reads as invoicehs.pdf.
+const unsafeInName = (cp: number): boolean =>
+  cp < 0x20 ||
+  (cp >= 0x7f && cp <= 0x9f) ||
+  cp === 0x061c ||
+  cp === 0x200e ||
+  cp === 0x200f ||
+  (cp >= 0x202a && cp <= 0x202e) ||
+  (cp >= 0x2066 && cp <= 0x2069);
+
 // sanitizeName returns a file name that is safe to save: invalid UTF-8 becomes U+FFFD, everything
-// up to the last / or \ is dropped, control characters become _, and surrounding spaces are
-// trimmed. When nothing usable is left it is "secret" with an extension for mime.
+// up to the last / or \ is dropped, control characters and bidi controls become _, and surrounding
+// spaces are trimmed. When nothing usable is left it is "secret" with an extension for mime.
 export const sanitizeName = (name: string | Uint8Array, mime: string): string => {
   let s = toValidUTF8(typeof name === "string" ? utf8Encoder.encode(name) : name);
 
@@ -489,7 +500,7 @@ export const sanitizeName = (name: string | Uint8Array, mime: string): string =>
   s = Array.from(s, (ch) => {
     const cp = ch.codePointAt(0)!;
 
-    return cp < 0x20 || cp === 0x7f ? "_" : ch;
+    return unsafeInName(cp) ? "_" : ch;
   }).join("");
 
   s = trimSpace(s);

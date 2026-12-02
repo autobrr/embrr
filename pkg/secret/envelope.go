@@ -200,8 +200,9 @@ func (r *envelopeReader) uint32() (uint32, bool) {
 }
 
 // SanitizeName returns name as a file name that is safe to save: invalid UTF-8 becomes U+FFFD,
-// everything up to the last / or \ is dropped, control characters become _, and surrounding
-// spaces are trimmed. When nothing usable is left, it returns "secret" with an extension for mime.
+// everything up to the last / or \ is dropped, control characters and bidi controls become _, and
+// surrounding spaces are trimmed. When nothing usable is left, it returns "secret" with an
+// extension for mime.
 func SanitizeName(name, mime string) string {
 	name = strings.ToValidUTF8(name, "�")
 
@@ -210,7 +211,7 @@ func SanitizeName(name, mime string) string {
 	}
 
 	name = strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f {
+		if unsafeInName(r) {
 			return '_'
 		}
 
@@ -224,6 +225,21 @@ func SanitizeName(name, mime string) string {
 	}
 
 	return name
+}
+
+// unsafeInName reports the characters a name must not keep. C0, DEL and C1 are controls, and U+009B
+// is CSI on a terminal that honours C1. The bidi controls reorder what is shown, so
+// "invoice\u202efdp.sh" reads as invoicehs.pdf.
+func unsafeInName(r rune) bool {
+	switch {
+	case r < 0x20, r >= 0x7f && r <= 0x9f:
+		return true
+
+	case r == 0x061c, r == 0x200e, r == 0x200f, r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069:
+		return true
+	}
+
+	return false
 }
 
 // mimeExtensions is fixed rather than taken from the mime package, which reads the system's tables
