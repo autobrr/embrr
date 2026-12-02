@@ -28,7 +28,7 @@ const (
 
 type secretStore interface {
 	Store(ctx context.Context, id string, secret store.Secret) error
-	Peek(ctx context.Context, id string, tokenHash store.TokenHash) (time.Time, error)
+	Peek(ctx context.Context, id string, tokenHash store.TokenHash) (store.Info, error)
 	Take(ctx context.Context, id string, tokenHash store.TokenHash) (*store.Secret, error)
 }
 
@@ -130,13 +130,16 @@ func (h *secretHandler) peek(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	expiresAt, err := h.secrets.Peek(r.Context(), id, token.Hash())
+	info, err := h.secrets.Peek(r.Context(), id, token.Hash())
 	if err != nil {
 		h.writeStoreError(w, err)
 		return
 	}
 
-	w.Header().Set(headerExpiresAt, expiresAt.UTC().Format(time.RFC3339))
+	// The length of the body a GET would send, so a client can refuse a secret too large for it
+	// before it consumes the secret.
+	w.Header().Set("Content-Length", strconv.FormatInt(info.Size, 10))
+	w.Header().Set(headerExpiresAt, info.ExpiresAt.UTC().Format(time.RFC3339))
 	w.WriteHeader(http.StatusOK)
 }
 

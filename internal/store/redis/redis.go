@@ -67,14 +67,14 @@ end
 local unclaimed = string.rep("\0", 16)
 `
 
-// peekScript returns the header of the value when the token matches and no Take has claimed it. It
-// reads only the header, so a large blob does not cross the wire.
+// peekScript returns the header of the value and the length of the value when the token matches
+// and no Take has claimed it. It reads only the header, so a large blob does not cross the wire.
 var peekScript = redis.NewScript(compareHashLua + `
 local header = redis.call("GETRANGE", KEYS[1], 0, 55)
 if not matches(header, ARGV[1]) or string.sub(header, 41, 56) ~= unclaimed then
 	return false
 end
-return header
+return {header, redis.call("STRLEN", KEYS[1])}
 `)
 
 // claimScript marks the value as taken by the claim in ARGV[2] when the token matches, and returns
@@ -227,21 +227,29 @@ func (s *Store) Store(ctx context.Context, id string, secret store.Secret) error
 	return store.ErrExists
 }
 
-func (s *Store) Peek(ctx context.Context, id string, tokenHash store.TokenHash) (time.Time, error) {
-	header, err := peekScript.Run(ctx, s.client, []string{s.key(id)}, tokenHash[:]).Text()
+func (s *Store) Peek(ctx context.Context, id string, tokenHash store.TokenHash) (store.Info, error) {
+	reply, err := peekScript.Run(ctx, s.client, []string{s.key(id)}, tokenHash[:]).Slice()
 	if errors.Is(err, redis.Nil) {
-		return time.Time{}, store.ErrNotFound
+		return store.Info{}, store.ErrNotFound
 	}
 
 	if err != nil {
-		return time.Time{}, errors.Wrap(err, "could not run redis peek script")
+		return store.Info{}, errors.Wrap(err, "could not run redis peek script")
 	}
 
-	if len(header) != headerSize {
-		return time.Time{}, errors.Errorf("malformed value for secret: %s", id)
+	var header string
+	var length int64
+
+	if len(reply) == 2 {
+		header, _ = reply[0].(string)
+		length, _ = reply[1].(int64)
 	}
 
-	return expiresAt([]byte(header)), nil
+	if len(header) != headerSize || length < headerSize {
+		return store.Info{}, errors.Errorf("malformed value for secret: %s", id)
+	}
+
+	return store.Info{ExpiresAt: expiresAt([]byte(header)), Size: length - headerSize}, nil
 }
 
 // Take claims the secret, reads it, and then deletes it. A script that deleted as it read would

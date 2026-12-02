@@ -92,7 +92,7 @@ Stores a secret. The body is the blob as `application/octet-stream`, with `X-Emb
 
 Checks that a secret is there without consuming it. Needs `X-Embrr-Token`.
 
-- `200` with `X-Embrr-Expires-At` (RFC 3339)
+- `200` with `X-Embrr-Expires-At` (RFC 3339) and `Content-Length`, the size of the blob a `GET` would send. A client with a size limit checks it here, before the `GET` deletes the secret.
 - `400` missing or malformed token
 - `404` no such secret, already viewed, expired, or wrong token. An id that is not 12 base62 characters is a `404` too.
 

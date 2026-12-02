@@ -102,16 +102,16 @@ func (s *Store) Store(_ context.Context, id string, secret store.Secret) error {
 	return nil
 }
 
-func (s *Store) Peek(_ context.Context, id string, tokenHash store.TokenHash) (time.Time, error) {
+func (s *Store) Peek(_ context.Context, id string, tokenHash store.TokenHash) (store.Info, error) {
 	s.m.Lock()
 	defer s.m.Unlock()
 
 	e, ok := s.lookup(id, tokenHash)
 	if !ok {
-		return time.Time{}, store.ErrNotFound
+		return store.Info{}, store.ErrNotFound
 	}
 
-	return e.ExpiresAt, nil
+	return store.Info{ExpiresAt: e.ExpiresAt, Size: int64(len(e.Blob))}, nil
 }
 
 func (s *Store) Take(_ context.Context, id string, tokenHash store.TokenHash) (*store.Secret, error) {

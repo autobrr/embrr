@@ -32,14 +32,22 @@ type Secret struct {
 	ExpiresAt time.Time
 }
 
+// Info is what Peek reports about a secret without reading its blob.
+type Info struct {
+	ExpiresAt time.Time
+
+	// Size is the length of the blob in bytes, so a caller can make room for it before Take.
+	Size int64
+}
+
 // Store keeps secrets. Every method is safe for concurrent use.
 type Store interface {
 	// Store saves secret under id until secret.ExpiresAt. It returns ErrExists when id is taken by
 	// another secret. Storing the same secret under id again, as a retry does, is not an error.
 	Store(ctx context.Context, id string, secret Secret) error
 
-	// Peek returns when the secret expires, without consuming it.
-	Peek(ctx context.Context, id string, tokenHash TokenHash) (time.Time, error)
+	// Peek returns when the secret expires and its size, without consuming it.
+	Peek(ctx context.Context, id string, tokenHash TokenHash) (Info, error)
 
 	// Take returns the secret and deletes it, so of two callers racing for one secret exactly one
 	// gets it. A wrong token leaves the secret in place.
