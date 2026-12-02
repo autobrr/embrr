@@ -28,19 +28,25 @@ func TestPace_Deadline(t *testing.T) {
 
 	assert.Equal(t, start.Add(p.idle), p.deadline(start, start, 0), "a new transfer gets the idle timeout")
 
-	// The largest secret on a 50 KB/s link never falls behind the rate.
+	// The largest secret never falls behind the rate on a slow mobile link of 50 KB/s, nor on a 2G
+	// link of 15 KB/s, where a cut download would be a lost secret.
 	const size = 26 << 20
 
-	for elapsed := time.Duration(0); ; elapsed += time.Second {
-		done := min(int64(elapsed.Seconds()*50_000), size)
-		now := start.Add(elapsed)
+	for _, rate := range []float64{50_000, 15_000} {
+		for elapsed := time.Duration(0); ; elapsed += time.Second {
+			done := min(int64(elapsed.Seconds()*rate), size)
+			now := start.Add(elapsed)
 
-		require.Truef(t, p.deadline(start, now, done).After(now), "behind at %s with %d bytes", elapsed, done)
+			require.Truef(t, p.deadline(start, now, done).After(now), "behind at %s with %d bytes at %.0f B/s", elapsed, done, rate)
 
-		if done == size {
-			break
+			if done == size {
+				break
+			}
 		}
 	}
+
+	// No transfer of the largest secret outlasts two hours.
+	assert.Less(t, p.deadline(start, start.Add(2*time.Hour), size).Sub(start), 2*time.Hour)
 
 	// A byte a second falls behind once the grace and the first chunk are used up.
 	behind := start.Add(p.grace + time.Duration(float64(p.chunk)/float64(p.minRate)*float64(time.Second)))

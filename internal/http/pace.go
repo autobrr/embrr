@@ -6,16 +6,19 @@ import (
 	"time"
 )
 
-// The deadlines of an upload or a download follow its progress. The largest secret must cross a
-// slow mobile link of about 50 KB/s, which takes 26 MiB / 50 KB/s = 545 s. A transfer keeps going
-// as long as it averages half that rate, 25 KB/s, after a start of 30 s for a link that is slow to
-// wake up, which gives the largest secret 30 s + 1090 s, about 19 minutes. A transfer that stalls
-// for 30 s is cut whatever its average, and so is one that falls behind the rate: a trickle of a
-// byte a second ends within a minute. Neither holds its share of the byte budget for longer.
+// The deadlines of an upload or a download follow its progress. A transfer that moves no byte for
+// a minute is cut. So is one that falls behind 4 KiB/s on average, after a first minute for a link
+// that is slow to wake up: a trickle of a byte a second ends within two minutes.
+//
+// The rate is low on purpose. A cut download is a lost secret, since the store deleted it when the
+// download began, and a 2G link moves about 15 KB/s. The rate only has to end a transfer that will
+// never finish: the largest secret at 4 KiB/s takes 26 MiB / 4 KiB/s, just under two hours. A
+// higher rate would not keep an attacker from holding the byte budget either, who can send fast
+// and start over.
 const (
-	defaultTransferIdle    = 30 * time.Second
-	defaultTransferGrace   = 30 * time.Second
-	defaultMinTransferRate = 25_000
+	defaultTransferIdle    = time.Minute
+	defaultTransferGrace   = time.Minute
+	defaultMinTransferRate = 4 << 10
 
 	// defaultPaceChunk is how much a download writes per deadline, and the room the rate deadline
 	// leaves for the next read of an upload.
