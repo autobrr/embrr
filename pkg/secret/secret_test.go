@@ -329,3 +329,20 @@ func TestParseLink(t *testing.T) {
 	_, err = ParseLink("https://example.com/s/Kx7mP2nQa81Z")
 	assert.ErrorIs(t, err, ErrInvalidLink)
 }
+
+func TestNormalizeServer(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://example.com":         "https://example.com",
+		" https://example.com/embrr/": "https://example.com/embrr",
+		"http://127.0.0.1:7478/":      "http://127.0.0.1:7478",
+	} {
+		got, err := NormalizeServer(in)
+		require.NoError(t, err, in)
+		assert.Equal(t, want, got, in)
+	}
+
+	for _, in := range []string{"", "example.com", "ftp://example.com", "https://", "https://u:p@example.com", "https://example.com?x=1", "https://example.com/#k"} {
+		_, err := NormalizeServer(in)
+		assert.ErrorIs(t, err, ErrInvalidLink, in)
+	}
+}

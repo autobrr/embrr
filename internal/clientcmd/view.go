@@ -1,0 +1,303 @@
+package clientcmd
+
+import (
+	"context"
+	"encoding/json/v2"
+	"fmt"
+	"io"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/autobrr/embrr/internal/buildinfo"
+	"github.com/autobrr/embrr/internal/client"
+	"github.com/autobrr/embrr/pkg/secret"
+
+	"github.com/dustin/go-humanize"
+	"github.com/pkg/errors"
+	"github.com/spf13/cobra"
+)
+
+const viewExample = `  embrr view 'https://example.com/s/Kx7mP2nQa81Z#iZcj...'
+  embrr view --output ~/Downloads/ "$url"
+  embrr view --output - "$url" > out.bin
+  printf '%s' "$url" | embrr view
+  embrr view --peek "$url"`
+
+const viewLong = `Fetch a secret, decrypt it and print it. The server deletes the secret when it hands it over,
+so a link opens once. The link is an argument, or comes from stdin.
+
+Text goes to stdout. A file is saved with mode 0600, in the current directory under its own name
+unless --output says otherwise, and the path is printed on stderr. A file that exists is never
+overwritten: the new one gets a number, report (1).pdf, unless --force is set.
+
+If the file cannot be written where it should go, it is saved in the temp directory instead and
+the path is printed, because the secret cannot be fetched again.`
+
+const notFoundMessage = "secret not found: it was already viewed, it expired, or the key in the link is wrong"
+
+type viewOptions struct {
+	output string
+	force  bool
+	peek   bool
+	asJSON bool
+}
+
+type viewFile struct {
+	Path string `json:"path"`
+	Name string `json:"name"`
+	MIME string `json:"mime"`
+	Size int    `json:"size"`
+}
+
+type viewResult struct {
+	Schema int       `json:"schema"`
+	Text   string    `json:"text"`
+	File   *viewFile `json:"file"`
+}
+
+type peekResult struct {
+	Schema    int    `json:"schema"`
+	Available bool   `json:"available"`
+	ExpiresAt string `json:"expiresAt,omitempty"`
+}
+
+func (a *App) commandView() *cobra.Command {
+	command := &cobra.Command{
+		Use:     "view [link]",
+		Short:   "Fetch a secret once, decrypt it, print or save it",
+		Long:    viewLong,
+		Example: viewExample,
+		Args:    maxArgs(1),
+	}
+
+	opts := &viewOptions{}
+
+	command.Flags().StringVarP(&opts.output, "output", "o", "", "where to save a file: a directory, a path, or - for stdout (then text goes to stderr)")
+	command.Flags().BoolVar(&opts.force, "force", false, "overwrite an existing file instead of numbering the new one")
+	command.Flags().BoolVar(&opts.peek, "peek", false, "only check that the secret is there and when it expires, without consuming it")
+	command.Flags().BoolVar(&opts.asJSON, "json", false, "print the result as one JSON object")
+
+	command.RunE = func(cmd *cobra.Command, args []string) error {
+		return a.runView(cmd.Context(), args, opts)
+	}
+
+	return command
+}
+
+func (a *App) runView(ctx context.Context, args []string, opts *viewOptions) error {
+	if opts.asJSON && opts.output == stdinMarker {
+		return usagef("--json and --output - both want stdout, pick one")
+	}
+
+	link, err := a.readLink(args)
+	if err != nil {
+		return err
+	}
+
+	api := client.New(link.Server, buildinfo.Version)
+	token := link.Key.AccessToken()
+
+	if opts.peek {
+		return a.runPeek(ctx, api, link, opts)
+	}
+
+	blob, _, err := api.Take(ctx, link.ID, token, 0)
+	if err != nil {
+		return viewError(err)
+	}
+
+	// From here on the secret exists nowhere but in memory, so nothing below may fail without
+	// saying where the data went.
+	plaintext, err := secret.Open(link.Key, blob)
+	if err != nil {
+		return errors.Wrap(err, "could not decrypt the secret, the key in the link does not match and the secret is now deleted from the server")
+	}
+
+	envelope, err := secret.DecodeEnvelope(plaintext)
+	if err != nil {
+		return errors.Wrap(err, "could not read the secret, the secret is now deleted from the server")
+	}
+
+	return a.deliver(opts, envelope)
+}
+
+func (a *App) readLink(args []string) (*secret.Link, error) {
+	var raw string
+
+	if len(args) == 1 {
+		raw = args[0]
+	} else {
+		if a.InTTY {
+			return nil, usagef("no link given: pass it as an argument or pipe it in")
+		}
+
+		data, err := io.ReadAll(io.LimitReader(a.In, 64<<10))
+		if err != nil {
+			return nil, errors.Wrap(err, "could not read stdin")
+		}
+
+		raw = string(data)
+	}
+
+	link, err := secret.ParseLink(strings.TrimSpace(raw))
+	if err != nil {
+		return nil, usagef("not a valid share link: %s", strings.TrimSuffix(err.Error(), ": "+secret.ErrInvalidLink.Error()))
+	}
+
+	return link, nil
+}
+
+func viewError(err error) error {
+	if errors.Is(err, client.ErrNotFound) {
+		return errors.New(notFoundMessage)
+	}
+
+	return errors.Wrap(err, "could not fetch the secret")
+}
+
+func (a *App) runPeek(ctx context.Context, api *client.Client, link *secret.Link, opts *viewOptions) error {
+	expiresAt, err := api.Peek(ctx, link.ID, link.Key.AccessToken())
+	if err != nil {
+		if opts.asJSON && errors.Is(err, client.ErrNotFound) {
+			if err := a.printJSON(peekResult{Schema: jsonSchema}); err != nil {
+				return err
+			}
+		}
+
+		return viewError(err)
+	}
+
+	if opts.asJSON {
+		result := peekResult{Schema: jsonSchema, Available: true}
+		if !expiresAt.IsZero() {
+			result.ExpiresAt = expiresAt.UTC().Format(time.RFC3339)
+		}
+
+		return a.printJSON(result)
+	}
+
+	if expiresAt.IsZero() {
+		fmt.Fprintln(a.Out, "The secret is still there.")
+
+		return nil
+	}
+
+	fmt.Fprintf(a.Out, "The secret is still there. It expires %s (%s).\n", expiresAt.Local().Format("2006-01-02 15:04 MST"), humanize.Time(expiresAt))
+
+	return nil
+}
+
+func (a *App) printJSON(v any) error {
+	out, err := json.Marshal(v)
+	if err != nil {
+		return errors.Wrap(err, "could not encode the result")
+	}
+
+	fmt.Fprintf(a.Out, "%s\n", out)
+
+	return nil
+}
+
+// deliver puts the secret where the options say. The file goes first, since it is the part a
+// failure can lose, and the text after it. Each step that fails falls back to a file in the temp
+// directory, and the first such failure is the error returned once everything has been delivered.
+func (a *App) deliver(opts *viewOptions, envelope secret.Envelope) error {
+	var (
+		result   = viewResult{Schema: jsonSchema, Text: envelope.Text}
+		firstErr error
+	)
+
+	if file := envelope.File; file != nil {
+		path, err := a.deliverFile(opts, file)
+		if err != nil {
+			firstErr = err
+		}
+
+		if path != "" {
+			result.File = &viewFile{Path: path, Name: file.Name, MIME: file.MIME, Size: len(file.Data)}
+		}
+	}
+
+	switch {
+	case opts.asJSON:
+		if err := a.printJSON(result); err != nil && firstErr == nil {
+			firstErr = err
+		}
+
+	case envelope.Text != "":
+		out, isTTY := a.Out, a.OutTTY
+		if opts.output == stdinMarker && envelope.File != nil {
+			out, isTTY = a.Err, a.ErrTTY
+		}
+
+		text := envelope.Text
+		if isTTY && !strings.HasSuffix(text, "\n") {
+			text += "\n"
+		}
+
+		if _, err := io.WriteString(out, text); err != nil {
+			path, rerr := writeRescue(a.TempDir, "text.txt", []byte(envelope.Text))
+			if rerr != nil {
+				return errors.Wrap(err, "could not write the text, and it could not be saved either")
+			}
+
+			fmt.Fprintf(a.Err, "text saved to %s instead\n", abs(path))
+
+			if firstErr == nil {
+				firstErr = errors.Wrap(err, "could not write the text")
+			}
+		}
+	}
+
+	return firstErr
+}
+
+// deliverFile returns the path the file ended up at, empty when it went to stdout. A non-nil error
+// with a path means it was saved, but not where it was asked.
+func (a *App) deliverFile(opts *viewOptions, file *secret.File) (string, error) {
+	if opts.output == stdinMarker {
+		_, err := a.Out.Write(file.Data)
+		if err == nil {
+			return "", nil
+		}
+
+		return a.rescueFile(file, errors.Wrap(err, "could not write the file to stdout"))
+	}
+
+	path, primary, err := saveFile(file.Name, opts.output, file.Data, opts.force, a.TempDir)
+	if err != nil {
+		return "", errors.Wrapf(primary, "could not save the file, and it could not be saved anywhere else (%s), the secret is lost", err)
+	}
+
+	if primary != nil {
+		fmt.Fprintf(a.Err, "could not save the file where asked (%s)\n", primary)
+		fmt.Fprintf(a.Err, "saved to %s instead\n", abs(path))
+
+		return abs(path), errors.Wrap(primary, "could not save the file where asked")
+	}
+
+	fmt.Fprintf(a.Err, "%s %s (%s, %s)\n", a.style(green, "Saved"), abs(path), file.MIME, humanize.IBytes(uint64(len(file.Data))))
+
+	return abs(path), nil
+}
+
+func (a *App) rescueFile(file *secret.File, cause error) (string, error) {
+	path, err := writeRescue(a.TempDir, file.Name, file.Data)
+	if err != nil {
+		return "", errors.Wrap(cause, "and it could not be saved anywhere else, the secret is lost")
+	}
+
+	fmt.Fprintf(a.Err, "saved to %s instead\n", abs(path))
+
+	return abs(path), cause
+}
+
+// abs makes a path absolute for the report, and leaves it as it is when that is not possible.
+func abs(path string) string {
+	if full, err := filepath.Abs(path); err == nil {
+		return full
+	}
+
+	return path
+}

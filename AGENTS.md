@@ -10,7 +10,7 @@ Guidance for AI coding agents (Claude Code, Codex, Cursor, etc.) working on embr
 
 ## Architecture
 
-- Two binaries. `cmd/embrr-server` is the server with the web client embedded; its command line is `internal/servercmd` and `internal/application` wires config, logger, store and HTTP server. `cmd/embrr` is the CLI, which talks to any server over the HTTP API. Each `main.go` only calls into `internal/`.
+- Two binaries. `cmd/embrr-server` is the server with the web client embedded; its command line is `internal/servercmd` and `internal/application` wires config, logger, store and HTTP server. `cmd/embrr` is the CLI, which talks to any server over the HTTP API. Its command line is `internal/clientcmd`, on the HTTP client in `internal/client` and on `pkg/secret`. Each `main.go` only calls into `internal/`.
 - `docs/protocol.md` is the contract between the server, the web client and the CLI: the share link, the key derivation, the blob and envelope formats, and the HTTP API. Read it before touching any of them.
 - The server is zero-knowledge. It stores a blob it cannot read and the hash of an access token. It never receives a key, a file name or a MIME type, and it never logs a request body or the `X-Embrr-Token` header.
 - `pkg/secret` is the Go side of the protocol (derive, seal, open, envelope, share link). The CLI uses it; the server uses only what needs no key: `ValidBlobHeader`, `ParseToken` and `Token.Hash`, and `ValidID`. `web/src/lib/secret.ts` is the same thing in TypeScript on Web Crypto. Both run against `pkg/secret/testdata/vectors.json`, which `go test ./pkg/secret -run TestVectors -update` regenerates; never edit it by hand.
@@ -35,6 +35,8 @@ Decided behaviour that can read as an oversight. Keep it when changing nearby co
 - **One binary, one version.** The web client is embedded in the server binary and ships with it, so the API and the UI never run at different versions. The CLI is the only client that can be older or newer than its server, so a protocol change that breaks it bumps the blob version or the API version.
 - **A wrong token is a 404.** The server answers the same for a secret that is gone and a token that does not match, so an id alone tells nothing. A wrong token never consumes the secret.
 - **A page load does not consume.** The view page fetches the secret only after the visitor asks for it, because chat apps and mail scanners open links on their own.
+- **The CLI reads stdin only when it has to.** `create` reads text from stdin only when there is no `--file`, or for `--text -`, so a script that inherits an open stdin does not hang.
+- **A viewed secret is never lost to a failed write.** `view` falls back to a temp file and reports it, because the server has already deleted the secret.
 - **No accounts.** Anyone who can reach the server can store a secret. Limiting who that is belongs to the network or the reverse proxy in front.
 
 ## Pull Requests
