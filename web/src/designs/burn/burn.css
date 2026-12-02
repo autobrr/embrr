@@ -1,43 +1,270 @@
-/* burn: placeholder tokens, copied from ember. */
+/* burn: the page's temperature is the secret's state. Cold charcoal while you write, live orange
+   while the link can still be opened, grey ash once it has been read. One theme, because the
+   palette is the concept.
+
+   Type is Archivo with its width axis:
+     poster   2.75rem to 9rem / 0.88              62% wide, 900, caps   the h1, one per screen
+     action   1.75rem, 3.5rem from 640 / 1        62% wide, 900, caps   the reveal block
+     figure   3.5rem / 0.9                        62% wide, 900         section numerals, limits
+     head     1.75rem / 1.02                      70% wide, 800, caps   section heads, the big blocks
+     subhead  1.25rem / 1.1                       70% wide, 800, caps   smaller blocks, row titles
+     deck     1.125rem / 1.5                      normal width
+     body     1rem / 1.5
+     small    0.875rem / 1.45
+     label    0.8125rem / 1.2                     75% wide, 700, caps, 0.06em
+   Geist Mono at 0.9375rem / 1.6 for the secret and the link.
+
+   Space in steps of 4px: 20 between a field and the next, 40 between the parts of a screen, 64
+   between sections. Corners are square and rules are 2px. Orange is the one action on a cold
+   screen, the whole page on a live one, and absent from an ash one. */
+
+@import "@fontsource-variable/archivo/wdth.css";
+
+/* The heat colours are registered so they can ease from one temperature to the next. */
+@property --burn-canvas { syntax: "<color>"; inherits: true; initial-value: #0f0e0d; }
+@property --burn-surface { syntax: "<color>"; inherits: true; initial-value: #181715; }
+@property --burn-surface-2 { syntax: "<color>"; inherits: true; initial-value: #211f1d; }
+@property --burn-line { syntax: "<color>"; inherits: true; initial-value: #2b2927; }
+@property --burn-line-strong { syntax: "<color>"; inherits: true; initial-value: #f4efe8; }
+@property --burn-ink { syntax: "<color>"; inherits: true; initial-value: #f4efe8; }
+@property --burn-ink-2 { syntax: "<color>"; inherits: true; initial-value: #b9b2a8; }
+@property --burn-ink-3 { syntax: "<color>"; inherits: true; initial-value: #857e75; }
+@property --burn-accent { syntax: "<color>"; inherits: true; initial-value: #ff4f00; }
+@property --burn-accent-ink { syntax: "<color>"; inherits: true; initial-value: #120a05; }
 
 :root[data-design="burn"] {
-  color-scheme: light;
-
-  --canvas: #faf6f2;
-  --surface: #ffffff;
-  --surface-2: #f4eee8;
-  --line: #e9dfd6;
-  --line-strong: #d5c6b9;
-  --ink: #1f1814;
-  --ink-2: #5b4d44;
-  --ink-3: #85766b;
-  --accent: #c2410c;
-  --accent-strong: #c2410c;
-  --accent-ink: #ffffff;
-  --accent-soft: #fdede2;
-  --danger: #b42318;
-  --danger-soft: #fdeceb;
-  --ok: #23774a;
-  --ok-soft: #e6f4ec;
-}
-
-:root[data-design="burn"].dark {
   color-scheme: dark;
 
-  --canvas: #151210;
-  --surface: #1c1816;
-  --surface-2: #241f1c;
-  --line: #312a25;
-  --line-strong: #463c35;
-  --ink: #f4ede7;
-  --ink-2: #bcafa5;
-  --ink-3: #8b7d72;
-  --accent: #ff8f45;
-  --accent-strong: #fb7a26;
-  --accent-ink: #1c0d03;
-  --accent-soft: rgb(251 122 38 / 0.12);
-  --danger: #ff8a7a;
-  --danger-soft: rgb(255 110 90 / 0.10);
-  --ok: #7fd3a3;
-  --ok-soft: rgb(110 210 150 / 0.10);
+  /* Cold. The page takes its heat on <body>, so these stay what the browser's own chrome shows. */
+  --canvas: #0f0e0d;
+  --surface: #181715;
+  --surface-2: #211f1d;
+  --line: #2b2927;
+  --line-strong: #f4efe8;
+  --ink: #f4efe8;
+  --ink-2: #b9b2a8;
+  --ink-3: #857e75;
+  --accent: #ff4f00;
+  --accent-strong: #ff4f00;
+  --accent-ink: #120a05;
+  --accent-soft: rgb(255 79 0 / 0.14);
+  --danger: #ff9488;
+  --danger-soft: rgb(255 148 136 / 0.12);
+  --ok: #a5d6a7;
+  --ok-soft: rgb(165 214 167 / 0.12);
+
+  /* The orange itself, for the two places that show it whatever the heat: the fuse and the frame
+     of a dragged file. */
+  --burn-ember: #ff4f00;
+  /* A headline on an ash screen. Large type, so 3:1 on the ash canvas is the floor. */
+  --burn-ash: #7a756f;
+  /* The submit block with nothing to seal yet. */
+  --burn-unlit: #3a190a;
+  --burn-unlit-ink: #c4673a;
+
+  --font-sans: "Archivo Variable", "Noto Sans CJK SC", "Noto Sans Arabic", "Noto Sans Devanagari", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", "Noto Sans Mono CJK SC", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+@theme inline {
+  --color-burn-ember: var(--burn-ember);
+  --color-burn-ash: var(--burn-ash);
+  --color-burn-unlit: var(--burn-unlit);
+  --color-burn-unlit-ink: var(--burn-unlit-ink);
+}
+
+@layer base {
+  :root[data-design="burn"] body {
+    --burn-canvas: #0f0e0d;
+    --burn-surface: #181715;
+    --burn-surface-2: #211f1d;
+    --burn-line: #2b2927;
+    --burn-line-strong: #f4efe8;
+    --burn-ink: #f4efe8;
+    --burn-ink-2: #b9b2a8;
+    --burn-ink-3: #857e75;
+    --burn-accent: #ff4f00;
+    --burn-accent-ink: #120a05;
+
+    --canvas: var(--burn-canvas);
+    --surface: var(--burn-surface);
+    --surface-2: var(--burn-surface-2);
+    --line: var(--burn-line);
+    --line-strong: var(--burn-line-strong);
+    --ink: var(--burn-ink);
+    --ink-2: var(--burn-ink-2);
+    --ink-3: var(--burn-ink-3);
+    --accent: var(--burn-accent);
+    --accent-strong: var(--burn-accent);
+    --accent-ink: var(--burn-accent-ink);
+
+    font-size: 1rem;
+    line-height: 1.5;
+    transition-property: --burn-canvas, --burn-surface, --burn-surface-2, --burn-line, --burn-line-strong, --burn-ink, --burn-ink-2, --burn-ink-3, --burn-accent, --burn-accent-ink;
+    transition-duration: 500ms;
+    transition-timing-function: ease-out;
+  }
+
+  /* Live: the link can still be opened, and the whole page is the ember. Black is the action. */
+  :root[data-design="burn"] body:has([data-heat="live"]) {
+    --burn-canvas: #ff4f00;
+    --burn-surface: #f24a00;
+    --burn-surface-2: #e64600;
+    --burn-line: #b53700;
+    --burn-line-strong: #120a05;
+    --burn-ink: #120a05;
+    --burn-ink-2: #3a1503;
+    --burn-ink-3: #3a1503;
+    --burn-accent: #120a05;
+    --burn-accent-ink: #ff4f00;
+
+    --accent-soft: rgb(18 10 5 / 0.1);
+    --danger: #120a05;
+    --danger-soft: rgb(18 10 5 / 0.1);
+    --ok: #120a05;
+    --ok-soft: rgb(18 10 5 / 0.1);
+  }
+
+  /* Ash: it has been read. Greys only, and the action is whatever light is left. Cooling takes
+     longer than catching fire. */
+  :root[data-design="burn"] body:has([data-heat="ash"]) {
+    --burn-canvas: #191817;
+    --burn-surface: #201f1e;
+    --burn-surface-2: #282725;
+    --burn-line: #33312f;
+    --burn-line-strong: #5c5854;
+    --burn-ink: #d9d5cf;
+    --burn-ink-2: #8f8a84;
+    --burn-ink-3: #8a857f;
+    --burn-accent: #d9d5cf;
+    --burn-accent-ink: #191817;
+
+    --accent-soft: rgb(217 213 207 / 0.1);
+    --danger: #d9d5cf;
+    --danger-soft: rgb(217 213 207 / 0.1);
+    --ok: #d9d5cf;
+    --ok-soft: rgb(217 213 207 / 0.1);
+
+    transition-duration: 900ms;
+  }
+
+  /* The focus ring and the selection are ink, so orange stays the action's alone. */
+  :root[data-design="burn"] :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 3px;
+  }
+
+  :root[data-design="burn"] ::selection {
+    background: var(--ink);
+    color: var(--canvas);
+  }
+}
+
+/* For the moment of decryption the live page goes towards white-hot, then cools to ash. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-design="burn"] body:has([data-heat="live"][data-burn-white]) {
+    --burn-canvas: #ffd9a8;
+    transition-duration: 250ms;
+  }
+}
+
+@utility burn-poster {
+  font-stretch: 62%;
+  font-weight: 900;
+  /* Sized to the sheet both ways, so a three-line headline does not push the form off a laptop. */
+  font-size: clamp(2.75rem, min(12vw, 15vh), 9rem);
+  line-height: 0.88;
+  text-transform: uppercase;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+
+@utility burn-figure {
+  font-stretch: 62%;
+  font-weight: 900;
+  font-size: 3.5rem;
+  line-height: 0.9;
+}
+
+@utility burn-head {
+  font-stretch: 70%;
+  font-weight: 800;
+  font-size: 1.75rem;
+  line-height: 1.02;
+  text-transform: uppercase;
+}
+
+@utility burn-subhead {
+  font-stretch: 70%;
+  font-weight: 800;
+  font-size: 1.25rem;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+/* The label of the one block a live page has: head on a phone, figure from there up. */
+@utility burn-action {
+  font-stretch: 62%;
+  font-weight: 900;
+  font-size: 1.75rem;
+  line-height: 1;
+  text-transform: uppercase;
+
+  @media (width >= 40rem) {
+    font-size: 3.5rem;
+  }
+}
+
+@utility burn-label {
+  font-stretch: 75%;
+  font-weight: 700;
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Chinese, Hindi and Arabic come from system fonts with no condensed cut and no capitals. Weight
+   carries their headlines, at a size and leading their taller letters fit in. */
+:root[data-design="burn"]:is(:lang(ar), :lang(hi), :lang(zh)) .burn-poster {
+  font-size: clamp(2.25rem, min(8.5vw, 11vh), 5.5rem);
+  line-height: 1.2;
+}
+
+:root[data-design="burn"]:is(:lang(ar), :lang(hi), :lang(zh)) :is(.burn-figure, .burn-action) {
+  line-height: 1.2;
+}
+
+:root[data-design="burn"]:is(:lang(ar), :lang(hi), :lang(zh)) .burn-head {
+  font-size: 1.5rem;
+  line-height: 1.3;
+}
+
+:root[data-design="burn"]:is(:lang(ar), :lang(hi), :lang(zh)) .burn-subhead {
+  font-size: 1.125rem;
+  line-height: 1.35;
+}
+
+:root[data-design="burn"]:is(:lang(ar), :lang(hi), :lang(zh)) .burn-label {
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+/* Spanish and Portuguese put accents on capitals, which need the room the tight leading takes. */
+:root[data-design="burn"]:is(:lang(es), :lang(pt)) :is(.burn-poster, .burn-figure) {
+  line-height: 1;
+}
+
+/* The fuse burns from the start of the line to its end, once, and leaves the grey under it. */
+@keyframes burn-fuse {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@utility burn-fuse {
+  animation: burn-fuse 1.5s cubic-bezier(0.3, 0, 0.8, 1) 0.15s both;
 }
