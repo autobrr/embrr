@@ -41,6 +41,7 @@ type Server struct {
 
 	healthHandler *healthHandler
 	secretHandler *secretHandler
+	rateLimiter   *rateLimiter
 	webHandler    *webHandler
 	clientConfig  clientConfig
 }
@@ -70,6 +71,10 @@ func newServer(log zerolog.Logger, cfg *config.Config, store serverStore, build 
 		secretHandler:  newSecretHandler(log, cfg, store),
 		webHandler:     webHandler,
 		clientConfig:   clientCfg,
+	}
+
+	if perMinute := cfg.Limits.Client.RequestsPerMinute; perMinute > 0 {
+		s.rateLimiter = newRateLimiter(perMinute, time.Now)
 	}
 
 	s.httpServer = &http.Server{
@@ -153,6 +158,10 @@ func (s *Server) Handler() http.Handler {
 
 	apiRouter.Route("/healthz", s.healthHandler.Routes)
 	apiRouter.Route("/v1", func(r chi.Router) {
+		if s.rateLimiter != nil {
+			r.Use(s.rateLimiter.limitRate)
+		}
+
 		r.Get("/config", s.getConfig)
 		r.Route("/secrets", s.secretHandler.Routes)
 	})

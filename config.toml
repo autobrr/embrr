@@ -71,3 +71,14 @@ maxSecretSize = "26MiB"
 # may ask for. The shortest is always 1m. Use Go durations: 30m, 24h, 168h.
 defaultTTL = "24h"
 maxTTL = "168h"
+
+[limits.client]
+# Limits for each client address, IPv6 grouped by /64. 0 turns a limit off,
+# for a reverse proxy that does the same job. Behind a proxy that is not in
+# http.trustedProxies every client has the proxy's address and shares one set
+# of limits: check the client field of the access log.
+#
+# API requests a client may make per minute, in a burst of as many. Over it
+# the server answers 429 with Retry-After. Health checks and the web UI's
+# files do not count.
+requestsPerMinute = 120

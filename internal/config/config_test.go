@@ -61,6 +61,9 @@ keyPrefix = "x:"
 maxSecretSize = "10MB"
 defaultTTL = "1h"
 maxTTL = "48h"
+
+[limits.client]
+requestsPerMinute = 30
 `)
 
 	cfg, err := New(path)
@@ -81,7 +84,12 @@ maxTTL = "48h"
 			Memory: StorageMemory{MaxSize: 1 << 30},
 			Redis:  StorageRedis{URL: "redis://localhost:6379/0", KeyPrefix: "x:"},
 		},
-		Limits: Limits{MaxSecretSize: 10_000_000, DefaultTTL: time.Hour, MaxTTL: 48 * time.Hour},
+		Limits: Limits{
+			MaxSecretSize: 10_000_000,
+			DefaultTTL:    time.Hour,
+			MaxTTL:        48 * time.Hour,
+			Client:        ClientLimits{RequestsPerMinute: 30},
+		},
 	}, cfg)
 }
 
@@ -115,6 +123,7 @@ func TestNew_Env(t *testing.T) {
 	t.Setenv("EMBRR__HTTP_TRUSTED_PROXIES", "10.0.0.1, 192.168.0.0/16")
 	t.Setenv("EMBRR__HTTP_SHUTDOWN_DELAY", "10s")
 	t.Setenv("EMBRR__HTTP_SHUTDOWN_TIMEOUT", "1m")
+	t.Setenv("EMBRR__LIMITS_CLIENT_REQUESTS_PER_MINUTE", "0")
 
 	cfg, err := New(path)
 	require.NoError(t, err)
@@ -129,6 +138,7 @@ func TestNew_Env(t *testing.T) {
 	assert.Equal(t, []string{"10.0.0.1", " 192.168.0.0/16"}, cfg.Http.TrustedProxies, "a list replaces the default")
 	assert.Equal(t, 10*time.Second, cfg.Http.ShutdownDelay)
 	assert.Equal(t, time.Minute, cfg.Http.ShutdownTimeout)
+	assert.Equal(t, 0, cfg.Limits.Client.RequestsPerMinute, "0 turns a client limit off")
 }
 
 func TestNew_Invalid(t *testing.T) {
@@ -156,6 +166,7 @@ func TestNew_Invalid(t *testing.T) {
 		{name: "bad_shutdown_timeout", content: "[http]\nshutdownTimeout = \"soon\"\n"},
 		{name: "bad_toml", content: "[http\n"},
 		{name: "unknown_log_level", content: "[logs]\nlevel = \"verbose\"\n"},
+		{name: "negative_requests_per_minute", content: "[limits.client]\nrequestsPerMinute = -1\n"},
 		{name: "secret_below_min_blob", content: "[limits]\nmaxSecretSize = 29\n"},
 		{name: "secret_above_redis_string", content: "[storage]\ntype = \"redis\"\n[storage.redis]\nurl = \"redis://localhost\"\n[limits]\nmaxSecretSize = \"512MiB\"\n"},
 	}

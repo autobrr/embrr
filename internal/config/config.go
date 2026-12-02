@@ -55,6 +55,8 @@ var envVars = map[string][]string{
 	"limits.maxSecretSize": {"LIMITS_MAX_SECRET_SIZE"},
 	"limits.defaultTTL":    {"LIMITS_DEFAULT_TTL"},
 	"limits.maxTTL":        {"LIMITS_MAX_TTL"},
+
+	"limits.client.requestsPerMinute": {"LIMITS_CLIENT_REQUESTS_PER_MINUTE"},
 }
 
 type Config struct {
@@ -181,6 +183,15 @@ type Limits struct {
 	MaxSecretSize Size          `koanf:"maxSecretSize"`
 	DefaultTTL    time.Duration `koanf:"defaultTTL"`
 	MaxTTL        time.Duration `koanf:"maxTTL"`
+
+	Client ClientLimits `koanf:"client"`
+}
+
+// ClientLimits apply to each client address, IPv6 by /64. Zero turns a limit off, for a reverse
+// proxy that does the same job.
+type ClientLimits struct {
+	// RequestsPerMinute is the rate of API requests a client may make, in a burst of as many.
+	RequestsPerMinute int `koanf:"requestsPerMinute"`
 }
 
 // Size is a number of bytes. In the config it is an integer or a string like "512MiB" or "20MB".
@@ -232,6 +243,10 @@ func DefaultConfig() *Config {
 			MaxSecretSize: 26 << 20,
 			DefaultTTL:    24 * time.Hour,
 			MaxTTL:        7 * 24 * time.Hour,
+			Client: ClientLimits{
+				// Creating or viewing a secret takes two requests, so this is far above what a person does.
+				RequestsPerMinute: 120,
+			},
 		},
 	}
 }
@@ -295,6 +310,10 @@ func (c *Config) validate() error {
 
 	if c.Limits.DefaultTTL < MinTTL || c.Limits.DefaultTTL > c.Limits.MaxTTL {
 		return errors.Errorf("limits.defaultTTL must be between %s and limits.maxTTL (%s)", MinTTL, c.Limits.MaxTTL)
+	}
+
+	if c.Limits.Client.RequestsPerMinute < 0 {
+		return errors.New("limits.client.requestsPerMinute must not be negative, 0 turns it off")
 	}
 
 	// The API speaks whole seconds.

@@ -59,8 +59,19 @@ Settings come from the defaults, then the config file, then env vars. An env var
 | `limits.maxSecretSize` | `EMBRR__LIMITS_MAX_SECRET_SIZE` | `26MiB` | Largest secret the server stores, after encryption. With `redis`, at most 512 MiB less 56 bytes. |
 | `limits.defaultTTL` | `EMBRR__LIMITS_DEFAULT_TTL` | `24h` | Lifetime of a secret when the client sets none. |
 | `limits.maxTTL` | `EMBRR__LIMITS_MAX_TTL` | `168h` | Longest lifetime a client may set. |
+| `limits.client.requestsPerMinute` | `EMBRR__LIMITS_CLIENT_REQUESTS_PER_MINUTE` | `120` | API requests one client may make per minute, in a burst of as many. `0` turns it off. See [Limits](#limits). |
 
 Sizes take a plain number of bytes or a unit: `20MB`, `26MiB`, `1GiB`. Durations are Go durations: `90m`, `24h`. The shortest lifetime is always one minute. embrr checks the values at startup and refuses to start on a bad one, like a default TTL above the maximum.
+
+## Limits
+
+embrr limits what one client can make it do. A client is an address, and an IPv6 address counts by its /64, the smallest block a provider hands out. Each limit below answers `429` with a `Retry-After` header, and each turns off with `0`, for a reverse proxy that already does the job.
+
+- `limits.client.requestsPerMinute` is the rate of API requests. Health checks and the web UI's files do not count. embrr keeps the count of up to 65536 clients that were active within the last minute. Past that, clients it has not seen yet share one count until the others go quiet.
+
+The limits count by the client address embrr works out (see [Reverse proxy](#reverse-proxy)). Behind a proxy that is not in `http.trustedProxies`, every request comes from the proxy's address, so all users share one set of limits and one busy user locks out the rest. The `client` field of the access log shows which address embrr counts: if it is always the proxy's, fix `http.trustedProxies`.
+
+The limits live in the server process. They start over when it restarts, and several embrr processes count on their own, also when they share one Redis.
 
 ## Storage
 
