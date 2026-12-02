@@ -1,43 +1,387 @@
-/* tty: placeholder tokens, copied from ember. */
+/* tty: the CLI's twin. Every screen reads like a command and its output.
+
+   Type: IBM Plex Mono at one size, 14px on a 22px line, for everything including the heading.
+   Weight 400 is text and 600 is a heading. Colour does the rest: ink is output, ink-2 is
+   explanation, ink-3 is glyphs, labels and hints, accent is the prompt, the key and the one action.
+   Inverse video marks what is chosen (ink) and where the keyboard is (accent).
+
+   Rhythm: vertical space comes in rows of 22px (5.5 in Tailwind's scale) and half rows of 11px
+   (2.75). Horizontal space is counted in ch. The column is 80ch. */
+
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/400-italic.css";
+@import "@fontsource/ibm-plex-mono/600.css";
 
 :root[data-design="tty"] {
   color-scheme: light;
 
-  --canvas: #faf6f2;
-  --surface: #ffffff;
-  --surface-2: #f4eee8;
-  --line: #e9dfd6;
-  --line-strong: #d5c6b9;
-  --ink: #1f1814;
-  --ink-2: #5b4d44;
-  --ink-3: #85766b;
-  --accent: #c2410c;
-  --accent-strong: #c2410c;
+  --font-mono: "IBM Plex Mono", "Noto Sans Mono CJK SC", "Noto Sans Arabic", "Noto Sans Devanagari", "PingFang SC", "Microsoft YaHei", ui-monospace, monospace;
+  --font-sans: var(--font-mono);
+
+  /* A printout. */
+  --canvas: #f3efe4;
+  --surface: #faf7ee;
+  --surface-2: #e9e4d5;
+  --line: #d9d2c0;
+  --line-strong: #8c836d;
+  --ink: #1b1811;
+  --ink-2: #4d4739;
+  --ink-3: #6b6455;
+  --accent: #8a4b00;
+  --accent-strong: #6d3b00;
   --accent-ink: #ffffff;
-  --accent-soft: #fdede2;
-  --danger: #b42318;
-  --danger-soft: #fdeceb;
-  --ok: #23774a;
-  --ok-soft: #e6f4ec;
+  --accent-soft: rgb(138 75 0 / 0.1);
+  --danger: #a8261a;
+  --danger-soft: rgb(168 38 26 / 0.1);
+  --ok: #3d6b1f;
+  --ok-soft: rgb(61 107 31 / 0.1);
 }
 
 :root[data-design="tty"].dark {
   color-scheme: dark;
 
-  --canvas: #151210;
-  --surface: #1c1816;
-  --surface-2: #241f1c;
-  --line: #312a25;
-  --line-strong: #463c35;
-  --ink: #f4ede7;
-  --ink-2: #bcafa5;
-  --ink-3: #8b7d72;
-  --accent: #ff8f45;
-  --accent-strong: #fb7a26;
-  --accent-ink: #1c0d03;
-  --accent-soft: rgb(251 122 38 / 0.12);
-  --danger: #ff8a7a;
-  --danger-soft: rgb(255 110 90 / 0.10);
-  --ok: #7fd3a3;
-  --ok-soft: rgb(110 210 150 / 0.10);
+  /* Amber phosphor. */
+  --canvas: #0c0a07;
+  --surface: #12100c;
+  --surface-2: #1a1711;
+  --line: #2e2a20;
+  --line-strong: #6a6048;
+  --ink: #e9dfc9;
+  --ink-2: #b3a88f;
+  --ink-3: #8c826c;
+  --accent: #ffb000;
+  --accent-strong: #ffc74d;
+  --accent-ink: #0c0a07;
+  --accent-soft: rgb(255 176 0 / 0.12);
+  --danger: #ff6b57;
+  --danger-soft: rgb(255 107 87 / 0.12);
+  --ok: #9bc46a;
+  --ok-soft: rgb(155 196 106 / 0.12);
+}
+
+@layer base {
+  :root[data-design="tty"] body {
+    font-size: 14px;
+    line-height: 22px;
+    font-variant-ligatures: none;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+
+  :root[data-design="tty"] ::selection {
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
+
+  :root[data-design="tty"] option {
+    background: var(--surface);
+    color: var(--ink);
+  }
+}
+
+@keyframes tty-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@layer components {
+  /* A block cursor after the line that is still being written. Without motion it stands still. */
+  .tty-cursor {
+    display: inline-block;
+    inline-size: 1ch;
+    block-size: 17px;
+    margin-inline-start: 1ch;
+    vertical-align: -3px;
+    background: currentColor;
+    animation: tty-blink 1.06s steps(1, end) infinite;
+  }
+
+  /* Anything that can light up is taller than its line, for a finger, and lit only along the
+     text, like a highlighted run of cells. --tty-lit is the colour of the light. */
+  .tty-brand,
+  .tty-nav,
+  .tty-btn,
+  .tty-opt,
+  .tty-name,
+  .tty-select {
+    background-image: linear-gradient(var(--tty-lit, transparent), var(--tty-lit, transparent));
+    background-size: 100% calc(100% - 22px);
+    background-position: center;
+    background-repeat: no-repeat;
+  }
+
+  .tty-brand,
+  .tty-nav,
+  .tty-btn,
+  .tty-opt,
+  .tty-name,
+  .tty-select > select {
+    padding-block: 11px;
+  }
+
+  .tty-brand {
+    color: var(--ink);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  /* The name of the attached file. It opens the file dialog again, like the button it replaced. */
+  .tty-name {
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  .tty-nav {
+    padding-inline: 1ch;
+    color: var(--ink-2);
+    cursor: pointer;
+  }
+
+  .tty-nav:hover {
+    color: var(--ink);
+  }
+
+  /* [ label ] */
+  .tty-btn {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 1ch;
+    max-inline-size: 100%;
+    color: var(--ink);
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .tty-btn::before {
+    content: "[";
+    color: var(--ink-3);
+  }
+
+  .tty-btn::after {
+    content: "]";
+    color: var(--ink-3);
+  }
+
+  .tty-nav:hover,
+  .tty-btn:hover > span,
+  .tty-opt:hover,
+  .tty-name:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  /* The one action of a screen is lit at rest. */
+  .tty-btn-primary {
+    --tty-lit: var(--accent);
+    color: var(--accent-ink);
+    font-weight: 600;
+  }
+
+  .tty-btn-primary:hover {
+    --tty-lit: var(--accent-strong);
+  }
+
+  .tty-btn-primary::before,
+  .tty-btn-primary::after {
+    color: inherit;
+  }
+
+  .tty-opt {
+    display: block;
+    padding-inline: 1ch;
+    color: var(--ink-2);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  /* The select shows as its value and a caret drawn from borders, which no font has to carry. */
+  .tty-select {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    color: var(--ink-2);
+  }
+
+  .tty-select:hover {
+    color: var(--ink);
+  }
+
+  .tty-select > select {
+    padding-inline: 1ch 3ch;
+    appearance: none;
+    /* As wide as the language it shows, where the browser can, and not as the longest one. */
+    field-sizing: content;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .tty-select::after {
+    content: "";
+    position: absolute;
+    inset-inline-end: 1ch;
+    border-inline: 4px solid transparent;
+    border-block-start: 5px solid currentColor;
+    pointer-events: none;
+  }
+
+  /* What is chosen, in the nav or among the lifetimes, is inverse video in the ink. */
+  .tty-nav[data-status="active"],
+  .tty-peer:checked + .tty-opt {
+    --tty-lit: var(--ink);
+    color: var(--canvas);
+    text-decoration: none;
+  }
+
+  /* Where the keyboard is, is inverse video in the accent, like a terminal's cursor. These come
+     after the rules above so that focus wins over hover and over chosen. */
+  .tty-brand:focus-visible,
+  .tty-nav:focus-visible,
+  .tty-btn:focus-visible,
+  .tty-select:has(:focus-visible),
+  .tty-peer:focus-visible + .tty-opt,
+  .tty-file:has(.tty-peer:focus-visible) :is(label.tty-btn, .tty-name) {
+    --tty-lit: var(--accent);
+    color: var(--accent-ink);
+    text-decoration: none;
+    outline: none;
+  }
+
+  .tty-select :focus-visible {
+    outline: none;
+  }
+
+  .tty-btn:focus-visible::before,
+  .tty-btn:focus-visible::after,
+  .tty-file:has(.tty-peer:focus-visible) label.tty-btn::before,
+  .tty-file:has(.tty-peer:focus-visible) label.tty-btn::after {
+    color: inherit;
+  }
+
+  /* The action is lit already, so under the keyboard it turns to the ink and takes an underline. */
+  .tty-btn-primary:focus-visible {
+    --tty-lit: var(--ink);
+    color: var(--canvas);
+  }
+
+  .tty-btn-primary:focus-visible > span {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .tty-btn:disabled,
+  .tty-btn[aria-disabled="true"] {
+    --tty-lit: transparent;
+    color: var(--ink-3);
+    font-weight: 400;
+    cursor: not-allowed;
+  }
+
+  .tty-btn:disabled > span,
+  .tty-btn[aria-disabled="true"] > span {
+    text-decoration: none;
+  }
+
+  .tty-btn:disabled::before,
+  .tty-btn:disabled::after {
+    color: inherit;
+  }
+
+  .tty-peer:disabled + .tty-opt {
+    text-decoration: none;
+    cursor: not-allowed;
+  }
+
+  .tty-peer:disabled:not(:checked) + .tty-opt {
+    color: var(--ink-3);
+  }
+
+  /* A link in running text. */
+  .tty-link {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-3);
+    text-underline-offset: 4px;
+    cursor: pointer;
+  }
+
+  .tty-link-quiet {
+    color: var(--ink-2);
+  }
+
+  .tty-link:hover {
+    text-decoration-color: currentColor;
+  }
+
+  .tty-link:focus-visible {
+    background: var(--accent);
+    color: var(--accent-ink);
+    text-decoration: none;
+    outline: none;
+  }
+
+  /* Where text is typed, or printed for the taking: one line around it, and the text on the rows. */
+  .tty-box {
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    padding: 10px 1ch;
+    color: var(--ink);
+    scrollbar-width: thin;
+  }
+
+  .tty-input {
+    caret-color: var(--accent);
+    caret-shape: block;
+  }
+
+  .tty-input::placeholder {
+    color: var(--ink-3);
+    font-style: italic;
+  }
+
+  .tty-input:focus-visible {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+    outline: none;
+  }
+
+  /* A question opens and closes on its marker. */
+  .tty-faq > summary {
+    list-style: none;
+  }
+
+  .tty-faq > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .tty-faq > summary::before {
+    content: "+";
+    flex: none;
+    color: var(--ink-3);
+  }
+
+  .tty-faq[open] > summary::before {
+    content: "-";
+  }
+
+  .tty-faq > summary:hover > span {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .tty-faq > summary:focus-visible {
+    background: var(--accent);
+    color: var(--accent-ink);
+    outline: none;
+  }
+
+  .tty-faq > summary:focus-visible::before {
+    color: inherit;
+  }
+
+  /* The status line is in inverse, so a button on it takes its colours from the line. */
+  .tty-status .tty-btn::before,
+  .tty-status .tty-btn::after {
+    color: inherit;
+  }
 }
