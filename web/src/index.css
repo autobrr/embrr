@@ -26,6 +26,9 @@
   --ok: #23774a;
   --ok-soft: #e6f4ec;
   --ash: #a8a29e;
+  /* The fire that burns a secret away is drawn on a canvas, which reads these two. */
+  --flame: #ea580c;
+  --flame-hot: #f59e0b;
 }
 
 .dark {
@@ -49,6 +52,8 @@
   --ok: #7fd3a3;
   --ok-soft: rgb(110 210 150 / 0.10);
   --ash: #6f6762;
+  --flame: #fb7a26;
+  --flame-hot: #fde68a;
 }
 
 @theme inline {
