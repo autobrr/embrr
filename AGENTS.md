@@ -1,0 +1,43 @@
+# AGENTS.md
+
+Guidance for AI coding agents (Claude Code, Codex, Cursor, etc.) working on embrr, a self-hosted service for sharing a secret once: text or a file, encrypted in the client, deleted from the server when it is read.
+
+## Commands
+
+- Go version is the `go` line in `go.mod`. Build the server with `go build -o bin/embrr-server ./cmd/embrr-server` and the CLI with `go build -o bin/embrr ./cmd/embrr`. Run the server with `./bin/embrr-server --config config.toml`.
+- Tests: `go test ./...` runs everything CI runs. Redis is faked with miniredis, so no Docker is needed. Run a single test with `go test -run TestName ./internal/<pkg>/`.
+- Frontend scripts live in `web/package.json` (`dev`, `build`, `lint`, `test`); run them as `pnpm --dir web <script>`. `pnpm --dir web dev` serves on 5173 and proxies `/api` to the Go server on 7478. `build` runs `tsc` and is the frontend's type check.
+
+## Architecture
+
+- Two binaries. `cmd/embrr-server` is the server with the web client embedded. `cmd/embrr` is the CLI, which talks to any server over the HTTP API. Each `main.go` only calls into `internal/`.
+- `docs/protocol.md` is the contract between the server, the web client and the CLI: the share link, the key derivation, the blob and envelope formats, and the HTTP API. Read it before touching any of them.
+- The server is zero-knowledge. It stores a blob it cannot read and the hash of an access token. It never receives a key, a file name or a MIME type, and it never logs a request body or the `X-Embrr-Token` header.
+- `pkg/secret` is the Go side of the protocol (derive, seal, open, envelope, share link). The CLI uses it; the server does not import it beyond the blob header check. `web/src/lib/secret.ts` is the same thing in TypeScript on Web Crypto. Both run against `pkg/secret/testdata/vectors.json`.
+- `internal/store/` holds the `Store` interface and its adapters: `memory` (default, one process, gone on restart) and `redis`. A secret is read and deleted in one atomic step in both. A new backend is a new adapter behind the same interface, picked by `storage.type`.
+- `internal/http/` is a thin chi/v5 layer. All API routes sit under `/api/v1/` below `http.baseUrl`. `web.go` serves the files of the web build, and the index page for any other path, so a new page in the web client needs no route in Go.
+- `web/dist/` is embedded in the server binary, and its `index.html` is rendered as a Go template once at startup: `{{.BaseUrl}}` in `<base href>`, and `{{.Config}}`, a JSON block the web client reads when it starts. The build points at its own files with relative URLs only, so one build runs under any `http.baseUrl`.
+- Config is koanf in `internal/config/`: defaults, then a TOML file, then `EMBRR__` env vars (`_FILE` reads a value from a file). A new config key needs an env var entry and a row in the README's variable table.
+
+## Code Style
+
+- Wrap errors with `github.com/pkg/errors` and return them; log through the injected `zerolog.Logger` with values in typed fields and a constant message.
+- `internal/domain/` holds models and errors only, with no interfaces. Each consumer declares a small unexported interface listing just the methods it calls, and constructors take positional arguments and return concrete structs.
+- Comment the *why*: invariants, workarounds (link the upstream issue), deliberate deviations. Leave code that reads plainly uncommented, and keep edit history in the commit message.
+- Tests sit next to the code (`*_test.go`) and use testify `assert`/`require`.
+
+## Deliberate trade-offs
+
+Decided behaviour that can read as an oversight. Keep it when changing nearby code, and change it only together with this list.
+
+- **One binary, one version.** The web client is embedded in the server binary and ships with it, so the API and the UI never run at different versions. The CLI is the only client that can be older or newer than its server, so a protocol change that breaks it bumps the blob version or the API version.
+- **A wrong token is a 404.** The server answers the same for a secret that is gone and a token that does not match, so an id alone tells nothing. A wrong token never consumes the secret.
+- **A page load does not consume.** The view page fetches the secret only after the visitor asks for it, because chat apps and mail scanners open links on their own.
+- **No accounts.** Anyone who can reach the server can store a secret. Limiting who that is belongs to the network or the reverse proxy in front.
+
+## Pull Requests
+
+- Branch from and target `main`. PRs are squash-merged, so the PR title becomes the commit: use Conventional Commits (`feat(store): ...`, `fix(web): ...`, `chore(deps): ...`).
+- Keep diffs focused; split backend and frontend changes into separate PRs when practical.
+- Fill in `.github/pull_request_template.md` and delete sections that don't apply. Answer the **AI disclosure** section truthfully: what was AI-generated and which model or tool.
+- AI usage belongs only in that disclosure section. Commit messages and PR descriptions carry no AI attribution: no `Co-Authored-By: Claude` trailer, no "Generated with ..." line.
