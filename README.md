@@ -59,7 +59,9 @@ Settings come from the defaults, then the config file, then env vars. An env var
 | `limits.maxSecretSize` | `EMBRR__LIMITS_MAX_SECRET_SIZE` | `26MiB` | Largest secret the server stores, after encryption. With `redis`, at most 512 MiB less 56 bytes. |
 | `limits.defaultTTL` | `EMBRR__LIMITS_DEFAULT_TTL` | `24h` | Lifetime of a secret when the client sets none. |
 | `limits.maxTTL` | `EMBRR__LIMITS_MAX_TTL` | `168h` | Longest lifetime a client may set. |
+| `limits.maxInFlight` | `EMBRR__LIMITS_MAX_IN_FLIGHT` | 8 × `limits.maxSecretSize` | Bytes of uploads and downloads the server holds in memory at once. Always on, at least `limits.maxSecretSize`. See [Limits](#limits). |
 | `limits.client.requestsPerMinute` | `EMBRR__LIMITS_CLIENT_REQUESTS_PER_MINUTE` | `120` | API requests one client may make per minute, in a burst of as many. `0` turns it off. See [Limits](#limits). |
+| `limits.client.maxTransfers` | `EMBRR__LIMITS_CLIENT_MAX_TRANSFERS` | `4` | Uploads and downloads one client may have in progress at once. `0` turns it off. |
 
 Sizes take a plain number of bytes or a unit: `20MB`, `26MiB`, `1GiB`. Durations are Go durations: `90m`, `24h`. The shortest lifetime is always one minute. embrr checks the values at startup and refuses to start on a bad one, like a default TTL above the maximum.
 
@@ -68,6 +70,11 @@ Sizes take a plain number of bytes or a unit: `20MB`, `26MiB`, `1GiB`. Durations
 embrr limits what one client can make it do. A client is an address, and an IPv6 address counts by its /64, the smallest block a provider hands out. Each limit below answers `429` with a `Retry-After` header, and each turns off with `0`, for a reverse proxy that already does the job.
 
 - `limits.client.requestsPerMinute` is the rate of API requests. Health checks and the web UI's files do not count. embrr keeps the count of up to 65536 clients that were active within the last minute. Past that, clients it has not seen yet share one count until the others go quiet.
+- `limits.client.maxTransfers` is the number of uploads and downloads a client has in progress at once, so one client cannot take the whole of `limits.maxInFlight`.
+
+`limits.maxInFlight` caps the bytes of all uploads and downloads in memory together, from every client. An upload reserves its `Content-Length` before embrr reads the body, or `limits.maxSecretSize` when it sends none. A download reserves the size of the secret before the server deletes it. A request that does not fit gets `503` with `Retry-After` and is not queued, and a download refused this way leaves the secret in place. This limit is always on.
+
+The memory embrr needs is the store (`storage.memory.maxSize`, none with Redis), plus about twice `limits.maxInFlight` while uploads grow their buffers and the garbage collector catches up, plus about 30 MiB for the process itself. With the defaults that is 512 MiB + 2 × 208 MiB + 30 MiB, a little under 1 GiB. Lower `limits.maxInFlight` on a small machine: it costs waiting clients, not secrets.
 
 The limits count by the client address embrr works out (see [Reverse proxy](#reverse-proxy)). Behind a proxy that is not in `http.trustedProxies`, every request comes from the proxy's address, so all users share one set of limits and one busy user locks out the rest. The `client` field of the access log shows which address embrr counts: if it is always the proxy's, fix `http.trustedProxies`.
 
@@ -75,7 +82,7 @@ The limits live in the server process. They start over when it restarts, and sev
 
 ## Storage
 
-**memory** is the default. Secrets live in the server process and nothing touches the disk. A restart or crash deletes every secret that was not read yet, and links to them answer as if they were viewed. `storage.memory.maxSize` caps what the store counts: each secret's size plus 256 bytes for its entry, so many small secrets fill it too. The process needs some memory beyond it, for uploads in flight and the runtime. When it is full the server refuses new secrets with `507` until others are read or expire. One process only: two embrr processes do not see each other's secrets.
+**memory** is the default. Secrets live in the server process and nothing touches the disk. A restart or crash deletes every secret that was not read yet, and links to them answer as if they were viewed. `storage.memory.maxSize` caps what the store counts: each secret's size plus 256 bytes for its entry, so many small secrets fill it too. The process needs memory beyond it, for uploads and downloads in flight and the runtime: see [Limits](#limits). When it is full the server refuses new secrets with `507` until others are read or expire. One process only: two embrr processes do not see each other's secrets.
 
 **redis** keeps secrets in Redis 6.2 or later, or Valkey. They survive a restart of embrr, and several embrr processes behind a load balancer can share one Redis. Redis expires secrets on its own. Whether they survive a restart of Redis depends on its persistence settings. A secret on disk in Redis is still encrypted, but with no persistence there is nothing to leak from a disk at all.
 

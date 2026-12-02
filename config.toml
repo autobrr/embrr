@@ -71,6 +71,13 @@ maxSecretSize = "26MiB"
 # may ask for. The shortest is always 1m. Use Go durations: 30m, 24h, 168h.
 defaultTTL = "24h"
 maxTTL = "168h"
+# Bytes of uploads and downloads the server holds in memory at once. An upload
+# reserves its size before it is read, a download before the secret is
+# deleted, and one that does not fit is refused with 503 and Retry-After.
+# Always on. The default is 8 times maxSecretSize and follows it, so leave it
+# unset unless you mean to change it. The process needs memory for the store,
+# about twice this, and some 30 MiB for itself.
+# maxInFlight = "208MiB"
 
 [limits.client]
 # Limits for each client address, IPv6 grouped by /64. 0 turns a limit off,
@@ -82,3 +89,6 @@ maxTTL = "168h"
 # the server answers 429 with Retry-After. Health checks and the web UI's
 # files do not count.
 requestsPerMinute = 120
+# Uploads and downloads a client has in progress at once. Over it the server
+# answers 429 with Retry-After.
+maxTransfers = 4

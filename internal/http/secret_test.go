@@ -19,13 +19,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func heapAlloc() uint64 {
+// heapAlloc is signed, since the heap may shrink between two calls when garbage of an earlier test
+// is collected.
+func heapAlloc() int64 {
 	runtime.GC()
 
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
 
-	return m.HeapAlloc
+	return int64(m.HeapAlloc)
 }
 
 func TestReadBody(t *testing.T) {
@@ -62,6 +64,8 @@ func TestReadBody(t *testing.T) {
 // what it declared.
 func TestSecretHandler_UploadMemoryFollowsBody(t *testing.T) {
 	cfg := config.DefaultConfig()
+	// All uploads come from one address and all of them must be in progress at once.
+	cfg.Limits.Client.MaxTransfers = 0
 	ts := newTestServer(t, cfg, nil, nil)
 
 	const uploads = 8
@@ -97,7 +101,7 @@ func TestSecretHandler_UploadMemoryFollowsBody(t *testing.T) {
 		<-done
 	}
 
-	assert.Less(t, held, uint64(1<<20), "%d uploads that sent no body hold %d KiB", uploads, held>>10)
+	assert.Less(t, held, int64(1<<20), "%d uploads that sent no body hold %d KiB", uploads, held>>10)
 }
 
 type recordingStore struct {

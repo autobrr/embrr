@@ -36,6 +36,9 @@ type secretHandler struct {
 	log     zerolog.Logger
 	secrets secretStore
 
+	budget    *byteBudget
+	transfers *transferLimiter
+
 	maxSecretSize int64
 	defaultTTL    time.Duration
 	maxTTL        time.Duration
@@ -48,6 +51,8 @@ func newSecretHandler(log zerolog.Logger, cfg *config.Config, secrets secretStor
 	return &secretHandler{
 		log:           log.With().Str("module", "http").Logger(),
 		secrets:       secrets,
+		budget:        newByteBudget(int64(cfg.Limits.MaxInFlight)),
+		transfers:     newTransferLimiter(cfg.Limits.Client.MaxTransfers),
 		maxSecretSize: int64(cfg.Limits.MaxSecretSize),
 		defaultTTL:    cfg.Limits.DefaultTTL,
 		maxTTL:        cfg.Limits.MaxTTL,
@@ -81,6 +86,31 @@ func (h *secretHandler) store(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+
+	if r.ContentLength > h.maxSecretSize {
+		writeError(w, http.StatusRequestEntityTooLarge, errTooLarge(h.maxSecretSize).Error())
+		return
+	}
+
+	// A body without a Content-Length may be as large as the limit.
+	size := h.maxSecretSize
+	if r.ContentLength >= 0 {
+		size = r.ContentLength
+	}
+
+	key := limiterKey(r)
+
+	if !h.transfers.acquire(key) {
+		writeTooManyTransfers(w)
+		return
+	}
+	defer h.transfers.release(key)
+
+	if !h.budget.reserve(size) {
+		writeBusy(w)
+		return
+	}
+	defer h.budget.release(size)
 
 	blob, status, err := h.readBlob(w, r)
 	if err != nil {
@@ -149,6 +179,29 @@ func (h *secretHandler) take(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	key := limiterKey(r)
+
+	// Every check that can refuse runs before Take, which deletes the secret. The ones before Peek
+	// answer the same whether the secret exists or not, and the budget is checked only for a request
+	// that holds the right token, so neither tells an id alone anything.
+	if !h.transfers.acquire(key) {
+		writeTooManyTransfers(w)
+		return
+	}
+	defer h.transfers.release(key)
+
+	info, err := h.secrets.Peek(r.Context(), id, token.Hash())
+	if err != nil {
+		h.writeStoreError(w, err)
+		return
+	}
+
+	if !h.budget.reserve(info.Size) {
+		writeBusy(w)
+		return
+	}
+	defer h.budget.release(info.Size)
+
 	data, err := h.secrets.Take(r.Context(), id, token.Hash())
 	if err != nil {
 		h.writeStoreError(w, err)
@@ -175,6 +228,20 @@ func (h *secretHandler) writeStoreError(w http.ResponseWriter, err error) {
 
 	h.log.Error().Err(err).Msg("could not read secret")
 	writeError(w, http.StatusInternalServerError, "could not read secret")
+}
+
+func errTooLarge(maxSecretSize int64) error {
+	return errors.Errorf("secret is larger than %d bytes", maxSecretSize)
+}
+
+func writeTooManyTransfers(w http.ResponseWriter) {
+	setRetryAfter(w, transfersRetryAfter)
+	writeError(w, http.StatusTooManyRequests, "too many uploads and downloads from your address at once, try again when one has finished")
+}
+
+func writeBusy(w http.ResponseWriter) {
+	setRetryAfter(w, budgetRetryAfter)
+	writeError(w, http.StatusServiceUnavailable, "the server is busy with other uploads and downloads, try again in a few seconds")
 }
 
 // writeNotFound is the one answer for a secret that is missing, expired, viewed or asked for with
@@ -206,10 +273,6 @@ func (h *secretHandler) parseTTL(value string) (time.Duration, error) {
 // readBlob reads the body up to the size limit, which it enforces while reading, so a client that
 // sends no Content-Length or a false one cannot make the server buffer more.
 func (h *secretHandler) readBlob(w http.ResponseWriter, r *http.Request) ([]byte, int, error) {
-	if r.ContentLength > h.maxSecretSize {
-		return nil, http.StatusRequestEntityTooLarge, errors.Errorf("secret is larger than %d bytes", h.maxSecretSize)
-	}
-
 	sizeHint := h.maxSecretSize
 	if r.ContentLength > 0 {
 		sizeHint = r.ContentLength
@@ -219,7 +282,7 @@ func (h *secretHandler) readBlob(w http.ResponseWriter, r *http.Request) ([]byte
 	if err != nil {
 		var maxBytesErr *http.MaxBytesError
 		if errors.As(err, &maxBytesErr) {
-			return nil, http.StatusRequestEntityTooLarge, errors.Errorf("secret is larger than %d bytes", h.maxSecretSize)
+			return nil, http.StatusRequestEntityTooLarge, errTooLarge(h.maxSecretSize)
 		}
 
 		return nil, http.StatusBadRequest, errors.New("could not read body")
