@@ -2,11 +2,18 @@ version: 2
 
 project_name: embrr
 
+# A release builds the module as it is committed. The hooks fail on a dirty module state without
+# changing a file: go mod verify checks the downloaded modules against go.sum, go mod tidy -diff
+# fails when go.mod or go.sum is untidy, and -mod=readonly fails a build that would rewrite go.mod.
+env:
+  - GOFLAGS=-mod=readonly
+
 before:
   hooks:
-    - go mod tidy
-    # The binaries embed web/dist, which CI restores from the web job. Without it a release would
-    # serve the placeholder page.
+    - go mod verify
+    - go mod tidy -diff
+    # The binaries embed web/dist, which CI downloads from the web job's artifact. Without it a
+    # release would serve the placeholder page.
     - sh -c 'test -f web/dist/index.html || { echo "web/dist holds no web build, run task web:build first" >&2; exit 1; }'
 
 builds:

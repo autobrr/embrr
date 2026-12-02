@@ -11,6 +11,19 @@ updates:
         patterns:
           - "*"
 
+  # The Dockerfile pins each base image by tag and digest. Dependabot updates the digest when the
+  # tag moves, and proposes newer tags.
+  - package-ecosystem: docker
+    directory: /distrib/docker
+    schedule:
+      interval: weekly
+      day: saturday
+      time: "07:00"
+    groups:
+      docker:
+        patterns:
+          - "*"
+
   - package-ecosystem: gomod
     directory: /
     schedule:
