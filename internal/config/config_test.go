@@ -42,6 +42,7 @@ port = 8080
 baseUrl = "embrr"
 shutdownDelay = "5s"
 shutdownTimeout = "2m"
+maxConnections = 100
 
 [logs]
 level = "debug"
@@ -78,6 +79,7 @@ maxTransfers = 2
 			TrustedProxies:  DefaultConfig().Http.TrustedProxies,
 			ShutdownDelay:   5 * time.Second,
 			ShutdownTimeout: 2 * time.Minute,
+			MaxConnections:  100,
 		},
 		Logs: Logs{Level: "debug", Path: filepath.Join(filepath.Dir(path), "logs"), MaxSize: 50, MaxBackups: 3},
 		Storage: Storage{
@@ -129,6 +131,7 @@ func TestNew_Env(t *testing.T) {
 	t.Setenv("EMBRR__LIMITS_CLIENT_MAX_TRANSFERS", "0")
 	t.Setenv("EMBRR__LIMITS_MAX_IN_FLIGHT", "3MiB")
 	t.Setenv("EMBRR__LIMITS_CLIENT_MAX_STORED", "0")
+	t.Setenv("EMBRR__HTTP_MAX_CONNECTIONS", "0")
 
 	cfg, err := New(path)
 	require.NoError(t, err)
@@ -147,6 +150,7 @@ func TestNew_Env(t *testing.T) {
 	assert.Equal(t, 0, cfg.Limits.Client.MaxTransfers)
 	assert.EqualValues(t, 3<<20, cfg.Limits.MaxInFlight)
 	assert.EqualValues(t, 0, cfg.Limits.Client.MaxStored, "0 turns it off, and is not replaced by the default")
+	assert.Equal(t, 0, cfg.Http.MaxConnections)
 }
 
 func TestNew_LimitsFollowMaxSecretSize(t *testing.T) {
@@ -195,6 +199,7 @@ func TestNew_Invalid(t *testing.T) {
 		{name: "bad_port", content: "[http]\nport = 0\n"},
 		{name: "bad_trusted_proxy", content: "[http]\ntrustedProxies = [\"proxy.local\"]\n"},
 		{name: "trust_everyone", content: "[http]\ntrustedProxies = [\"0.0.0.0/0\"]\n"},
+		{name: "negative_max_connections", content: "[http]\nmaxConnections = -1\n"},
 		{name: "negative_shutdown_delay", content: "[http]\nshutdownDelay = \"-1s\"\n"},
 		{name: "short_shutdown_timeout", content: "[http]\nshutdownTimeout = \"500ms\"\n"},
 		{name: "zero_shutdown_timeout", content: "[http]\nshutdownTimeout = \"0s\"\n"},

@@ -47,6 +47,7 @@ Settings come from the defaults, then the config file, then env vars. An env var
 | `http.baseUrl` | `EMBRR__HTTP_BASE_URL` | `/` | Path embrr is served under, like `/embrr`. |
 | `http.trustedProxies` | `EMBRR__HTTP_TRUSTED_PROXIES` | loopback and private ranges | Addresses and CIDR ranges of the reverse proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` embrr believes. Comma-separated in the env var. See [Reverse proxy](#reverse-proxy). |
 | `http.shutdownDelay` | `EMBRR__HTTP_SHUTDOWN_DELAY` | `0s` | How long readiness fails after a stop signal while embrr still serves, so a load balancer stops sending first. See [Shutdown](#shutdown). |
+| `http.maxConnections` | `EMBRR__HTTP_MAX_CONNECTIONS` | `1024` | Connections open at once, from all clients. Past it new connections wait until one closes. `0` for no cap. See [Limits](#limits). |
 | `http.shutdownTimeout` | `EMBRR__HTTP_SHUTDOWN_TIMEOUT` | `30s` | How long requests in flight get to finish after that. At least `1s`. A download cut off is a lost secret. |
 | `logs.level` | `EMBRR__LOGS_LEVEL` | `info` | `trace`, `debug`, `info`, `warn` or `error`. `info` logs each request, `debug` adds health checks. See [What embrr logs](#what-embrr-logs). |
 | `logs.path` | `EMBRR__LOGS_PATH` | empty | Directory for `embrr.log`. Empty logs to stderr only. |
@@ -77,6 +78,8 @@ embrr limits what one client can make it do. A client is an address, and an IPv6
 `limits.maxInFlight` caps the bytes of all uploads and downloads in memory together, from every client. An upload reserves its `Content-Length` before embrr reads the body, or `limits.maxSecretSize` when it sends none. A download reserves the size of the secret before the server deletes it. A request that does not fit gets `503` with `Retry-After` and is not queued, and a download refused this way leaves the secret in place. This limit is always on.
 
 An upload or a download that moves no byte for 30 seconds is cut, and so is one that averages less than 25 KB/s once it has run for 30 seconds. That is half the speed of a slow mobile link, which takes about 9 minutes for a 26 MiB secret, so a stalled or trickling client does not hold its share of `limits.maxInFlight` for long. A cut upload answers `408`. A cut download is a lost secret, since the server deleted it when it started sending.
+
+`http.maxConnections` caps the connections open at once. Past it embrr stops accepting, and a new connection waits in the kernel's backlog until another closes, or is refused once the backlog is full. A connection that sends no request goes after 10 seconds, and an idle keep-alive connection after 2 minutes. Health checks wait in the same backlog, so a load balancer may see readiness fail while embrr is at the cap. Each connection costs a few KiB beyond what its request holds.
 
 The memory embrr needs is the store (`storage.memory.maxSize`, none with Redis), plus about twice `limits.maxInFlight` while uploads grow their buffers and the garbage collector catches up, plus about 30 MiB for the process itself. With the defaults that is 512 MiB + 2 × 208 MiB + 30 MiB, a little under 1 GiB. Lower `limits.maxInFlight` on a small machine: it costs waiting clients, not secrets.
 

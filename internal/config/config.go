@@ -41,6 +41,7 @@ var envVars = map[string][]string{
 	"http.trustedProxies":  {"HTTP_TRUSTED_PROXIES"},
 	"http.shutdownDelay":   {"HTTP_SHUTDOWN_DELAY"},
 	"http.shutdownTimeout": {"HTTP_SHUTDOWN_TIMEOUT"},
+	"http.maxConnections":  {"HTTP_MAX_CONNECTIONS"},
 
 	"logs.level":      {"LOGS_LEVEL"},
 	"logs.path":       {"LOGS_PATH"},
@@ -97,6 +98,9 @@ type Http struct {
 	ShutdownDelay time.Duration `koanf:"shutdownDelay"`
 	// ShutdownTimeout is how long requests in flight get to finish after that. The rest are cut off.
 	ShutdownTimeout time.Duration `koanf:"shutdownTimeout"`
+	// MaxConnections caps the connections open at once, 0 for no cap. Past it new connections wait
+	// in the kernel's backlog.
+	MaxConnections int `koanf:"maxConnections"`
 }
 
 // ParseTrustedProxies parses TrustedProxies. A bare address is a single host. A range with host bits
@@ -251,6 +255,7 @@ func DefaultConfig() *Config {
 			TrustedProxies:  []string{"127.0.0.0/8", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"},
 			ShutdownDelay:   0,
 			ShutdownTimeout: 30 * time.Second,
+			MaxConnections:  1024,
 		},
 		Logs: Logs{
 			Level:      "INFO",
@@ -332,6 +337,10 @@ func (c *Config) validate() error {
 
 	if c.Http.ShutdownTimeout < time.Second {
 		return errors.New("http.shutdownTimeout must be at least 1s")
+	}
+
+	if c.Http.MaxConnections < 0 {
+		return errors.New("http.maxConnections must not be negative, 0 turns it off")
 	}
 
 	if err := validLogLevel(c.Logs.Level); err != nil {

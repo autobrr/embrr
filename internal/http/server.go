@@ -101,7 +101,7 @@ func (s *Server) Listen() error {
 		return errors.Wrapf(err, "could not listen on %s", addr)
 	}
 
-	s.listener = listener
+	s.listener = newLimitListener(listener, s.cfg.Http.MaxConnections)
 
 	s.log.Info().Str("url", "http://"+listener.Addr().String()+s.cfg.Http.BaseURL).Msg("http server listening")
 

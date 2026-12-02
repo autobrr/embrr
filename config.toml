@@ -30,6 +30,11 @@ trustedProxies = ["127.0.0.0/8", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.
 # intervals.
 shutdownDelay = "0s"
 shutdownTimeout = "30s"
+# Connections open at once, from all clients together. Past it embrr stops
+# accepting, and new connections wait in the kernel's backlog until one
+# closes. Health checks wait too, so a load balancer may see readiness fail.
+# 0 for no cap.
+maxConnections = 1024
 
 [logs]
 # trace, debug, info, warn or error. info logs one line per request: request
