@@ -10,7 +10,7 @@ interface EmberMarkProps {
 
 export const EmberMark = ({ className }: EmberMarkProps) => (
   <svg viewBox="0 0 24 24" className={className} aria-hidden="true" focusable="false">
-    <path d={FLAME} className="fill-accent-strong"/>
+    <path d={FLAME} className="fill-ember-strong"/>
     <path d={CORE} className="fill-amber-200 dark:fill-amber-100"/>
   </svg>
 );
@@ -35,19 +35,19 @@ interface BurnMarkProps {
 // Under reduced motion the animations end at once, so only the outline shows.
 export const BurnMark = ({ burning, className }: BurnMarkProps) => (
   <svg viewBox="0 0 24 24" className={className} aria-hidden="true" focusable="false">
-    <g className={burning ? "ember-burn-ash" : undefined}>
-      <path d={FLAME} className="fill-none stroke-ember-ash" strokeWidth="1.4" strokeLinejoin="round"/>
-      <path d="M8.5 22.6h7" className="stroke-ember-ash" strokeWidth="1.4" strokeLinecap="round"/>
+    <g className={burning ? "burn-ash" : undefined}>
+      <path d={FLAME} className="fill-none stroke-ash" strokeWidth="1.4" strokeLinejoin="round"/>
+      <path d="M8.5 22.6h7" className="stroke-ash" strokeWidth="1.4" strokeLinecap="round"/>
     </g>
     {burning && (
       <>
-        <g className="ember-burn-flame">
-          <path d={FLAME} className="fill-accent-strong"/>
+        <g className="burn-flame">
+          <path d={FLAME} className="fill-ember-strong"/>
           <path d={CORE} className="fill-amber-200 dark:fill-amber-100"/>
         </g>
-        <circle cx="7.5" cy="8" r="0.8" className="ember-burn-spark fill-accent [animation-delay:0.6s]"/>
-        <circle cx="16" cy="6.5" r="0.7" className="ember-burn-spark fill-accent [animation-delay:0.9s]"/>
-        <circle cx="12.5" cy="3.5" r="0.6" className="ember-burn-spark fill-accent [animation-delay:1.2s]"/>
+        <circle cx="7.5" cy="8" r="0.8" className="burn-spark fill-ember [animation-delay:0.6s]"/>
+        <circle cx="16" cy="6.5" r="0.7" className="burn-spark fill-ember [animation-delay:0.9s]"/>
+        <circle cx="12.5" cy="3.5" r="0.6" className="burn-spark fill-ember [animation-delay:1.2s]"/>
       </>
     )}
   </svg>

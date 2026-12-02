@@ -29,19 +29,6 @@ const readAppConfig = (): AppConfig => {
 
 export const appConfig = readAppConfig();
 
-// focusHeading takes the focus to the heading of the screen now shown, so a screen reader announces
-// it. Every design puts its screens in <main id="main"> under one <h1 tabIndex={-1}>.
-export const focusHeading = () => {
-  document.querySelector<HTMLElement>("#main h1")?.focus();
-};
-
-// skipToContent is the click handler of a skip link. The page has a <base href>, which a bare
-// "#main" resolves against, so following the link would leave the page.
-export const skipToContent = (e: { preventDefault: () => void }) => {
-  e.preventDefault();
-  focusHeading();
-};
-
 export function classNames(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(" ");
 }

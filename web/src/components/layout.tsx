@@ -1,26 +1,25 @@
-import { Link } from "@tanstack/react-router";
+import { Link, Outlet } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, Languages, Monitor, Moon, Sun } from "lucide-react";
 
 import { LANGUAGES, currentLanguage, pickLanguage, type LanguageCode } from "@app/i18n";
-import { NAV, REPO_URL } from "@content/site";
-import type { LayoutProps } from "@designs/types";
-import { nextTheme, setTheme, useTheme } from "@utils/theme";
-import { appConfig, skipToContent } from "@utils/utils";
+import { Wordmark } from "@components/logo";
+import { Toaster } from "@components/ui";
+import { ICON_BUTTON } from "@utils/styles";
+import { setTheme, useTheme, type ThemeChoice } from "@utils/theme";
+import { appConfig } from "@utils/utils";
 
-import { Wordmark } from "./logo";
-import { ICON_BUTTON } from "./styles";
-import { Toaster } from "./ui";
+const REPO_URL = "https://github.com/autobrr/embrr";
 
 const NAV_LINK =
   "rounded-lg px-3 py-2 text-sm font-medium text-ink-2 transition hover:bg-surface-2 hover:text-ink cursor-pointer data-[status=active]:text-ink data-[status=active]:bg-surface-2";
 
-export function Layout({ children }: LayoutProps) {
+export function Layout() {
   const { t } = useTranslation();
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <a href="#main" onClick={skipToContent} className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:shadow-lg">
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:shadow-lg">
         {t("nav.skip")}
       </a>
       <header className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-4 pb-2 sm:px-6 sm:pt-6">
@@ -28,9 +27,9 @@ export function Layout({ children }: LayoutProps) {
           <Wordmark/>
         </Link>
         <nav aria-label={t("nav.label")} className="order-last -mx-3 flex w-full gap-1 overflow-x-auto sm:order-none sm:mx-0 sm:ms-4 sm:w-auto">
-          {NAV.map((item) => (
-            <Link key={item.to} to={item.to} className={NAV_LINK} activeOptions={{ exact: item.exact }}>{t(item.label)}</Link>
-          ))}
+          <Link to="/" className={NAV_LINK} activeOptions={{ exact: true }}>{t("nav.create")}</Link>
+          <Link to="/how-it-works" className={NAV_LINK}>{t("nav.howItWorks")}</Link>
+          <Link to="/cli" className={NAV_LINK}>{t("nav.cli")}</Link>
         </nav>
         <div className="ms-auto flex items-center gap-1">
           <LanguageSelect/>
@@ -39,7 +38,7 @@ export function Layout({ children }: LayoutProps) {
       </header>
 
       <main id="main" className="flex-1 px-4 pt-6 pb-16 sm:px-6 sm:pt-10">
-        {children}
+        <Outlet/>
       </main>
 
       <footer className="mx-auto w-full max-w-5xl px-4 pb-8 sm:px-6">
@@ -81,12 +80,14 @@ function LanguageSelect() {
   );
 }
 
+const THEME_ORDER: ThemeChoice[] = ["system", "light", "dark"];
+
 const THEME_ICONS = { system: Monitor, light: Sun, dark: Moon } as const;
 
 function ThemeToggle() {
   const { t } = useTranslation();
   const theme = useTheme();
-  const next = nextTheme(theme);
+  const next = THEME_ORDER[(THEME_ORDER.indexOf(theme) + 1) % THEME_ORDER.length];
   const Icon = THEME_ICONS[theme];
   const label = t("theme.switch", { current: t(`theme.${theme}`), next: t(`theme.${next}`) });
 

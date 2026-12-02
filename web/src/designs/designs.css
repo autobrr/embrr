@@ -1,4 +1,0 @@
-/* One line per design. Each file scopes its rules to its own :root[data-design], so they can all
-   be loaded at once. */
-@import "./ember/ember.css";
-@import "./ember/variants.css";
