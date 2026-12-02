@@ -1,1 +1,28 @@
-{}
+{
+  "pane": {
+    "browser": "In this browser",
+    "server": "On the server"
+  },
+  "boundary": {
+    "encrypted": "Only encrypted bytes cross",
+    "broken": "No connection"
+  },
+  "server": {
+    "willStore": "Will be stored",
+    "storedNow": "Stored now",
+    "deleted": "Deleted",
+    "nothing": "Nothing stored",
+    "nothingLeft": "Nothing is stored under this id any more.",
+    "notContacted": "Not contacted"
+  },
+  "browser": {
+    "hasKey": "This browser has the key from the link."
+  },
+  "link": {
+    "idKnown": "The server knows this",
+    "keyStays": "Stays in this browser"
+  },
+  "docs": {
+    "onThisPage": "On this page"
+  }
+}
