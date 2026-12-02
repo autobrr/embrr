@@ -109,6 +109,24 @@ end
 return 0
 `)
 
+// releaseScript gives up the claim in ARGV[1]: it clears the claim and puts the expiry in the header
+// back on the key, so the secret can be taken again. It runs when a Take could not read the secret
+// it claimed, and does nothing when the value carries another claim or none. The expiry is the time
+// embrr wrote, read against the clock of Redis, so it is off by the difference of the two.
+var releaseScript = redis.NewScript(`
+local header = redis.call("GETRANGE", KEYS[1], 32, 55)
+if #header ~= 24 or string.sub(header, 9, 24) ~= ARGV[1] then
+	return 0
+end
+redis.call("SETRANGE", KEYS[1], 40, string.rep("\0", 16))
+local expiresAt = 0
+for i = 1, 8 do
+	expiresAt = expiresAt * 256 + string.byte(header, i)
+end
+redis.call("PEXPIREAT", KEYS[1], string.format("%.0f", expiresAt))
+return 1
+`)
+
 type Store struct {
 	log zerolog.Logger
 
@@ -230,6 +248,9 @@ func (s *Store) Peek(ctx context.Context, id string, tokenHash store.TokenHash) 
 // lose the secret whenever its reply did not arrive: go-redis runs it again and finds nothing. The
 // claim lets go-redis retry every step: the claim script answers the same claim again, and GET only
 // reads. Another caller finds a claimed secret gone.
+//
+// A Take that fails after its claim has handed the secret to nobody, so it gives the claim back and
+// the secret can be taken again. When that fails as well, the secret expires with its claim.
 func (s *Store) Take(ctx context.Context, id string, tokenHash store.TokenHash) (*store.Secret, error) {
 	key := s.key(id)
 	claim := newClaim()
@@ -242,6 +263,9 @@ func (s *Store) Take(ctx context.Context, id string, tokenHash store.TokenHash) 
 	}
 
 	if err != nil {
+		// The script may have written the claim before its reply was lost.
+		s.release(ctx, key, claim)
+
 		return nil, errors.Wrap(err, "could not run redis claim script")
 	}
 
@@ -251,6 +275,8 @@ func (s *Store) Take(ctx context.Context, id string, tokenHash store.TokenHash) 
 	}
 
 	if err != nil {
+		s.release(ctx, key, claim)
+
 		return nil, errors.Wrap(err, "could not read claimed secret")
 	}
 
@@ -270,6 +296,17 @@ func (s *Store) Take(ctx context.Context, id string, tokenHash store.TokenHash) 
 		Blob:      value[headerSize:],
 		ExpiresAt: expiresAt(value),
 	}, nil
+}
+
+// release gives a claim back after a Take that got nothing. ctx may be the reason the Take failed,
+// a client that went away, so the release runs past its end, on a short timeout of its own.
+func (s *Store) release(ctx context.Context, key string, claim [claimSize]byte) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultTimeout)
+	defer cancel()
+
+	if err := releaseScript.Run(ctx, s.client, []string{key}, claim[:]).Err(); err != nil {
+		s.log.Warn().Err(err).Msg("could not release claimed secret, it expires with its claim")
+	}
 }
 
 func (s *Store) Ping(ctx context.Context) error {

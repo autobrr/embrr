@@ -70,7 +70,7 @@ Sizes take a plain number of bytes or a unit: `20MB`, `26MiB`, `1GiB`. Durations
 
 Give Redis a `maxmemory` and `maxmemory-policy noeviction`, as the compose example does. With an evicting policy like `allkeys-lru`, one client that uploads large secrets makes Redis delete other people's secrets before anyone read them: at `maxmemory 100mb`, six 26 MiB uploads evicted one. With `noeviction` a full Redis refuses new secrets instead, and the upload fails until secrets are read or expire.
 
-embrr takes a secret from Redis in three steps: it claims the secret, reads it, then deletes it. From the claim on, every other request for it answers `404`, so a secret is handed out at most once. When the connection to Redis fails after the claim and every retry fails too, or embrr stops at that moment, nobody gets the secret: it stays claimed for a grace period of at least a minute, longer when the Redis timeouts are long, and then Redis deletes it.
+embrr takes a secret from Redis in three steps: it claims the secret, reads it, then deletes it. From the claim on, every other request for it answers `404`, so a secret is handed out at most once. When the read fails after the claim, embrr gives the claim back and the link opens again. When that fails too, because Redis stays unreachable or embrr stops at that moment, nobody gets the secret: it stays claimed for a grace period of at least a minute, longer when the Redis timeouts are long, and then Redis deletes it.
 
 Either way the server holds only the encrypted blob and the SHA-256 of the access token. Of two requests racing for one secret, exactly one gets it.
 

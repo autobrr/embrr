@@ -247,6 +247,83 @@ func TestStore_Claim(t *testing.T) {
 	assert.LessOrEqual(t, mr.TTL(key), 10*time.Second)
 }
 
+// A Take that claimed the secret and could not read it has handed it to nobody. It gives the claim
+// back, and the next Take gets the secret. max_retries=-1 turns the retries of go-redis off, so one
+// lost reply fails the Take.
+func TestStore_TakeReleasesItsClaimWhenItFails(t *testing.T) {
+	tests := []struct {
+		name  string
+		match string
+	}{
+		{name: "the claim reply is lost", match: "\r\neval"},
+		{name: "the read fails", match: "\r\nget\r\n"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mr := miniredis.RunT(t)
+
+			addr := flakyProxy(t, mr.Addr(), tt.match, func(net.Conn, []byte) bool {
+				return false
+			})
+
+			s := newTestStore(t, "redis://"+addr+"/0?max_retries=-1")
+			secret := storeOne(t, s, "abcdefghijkl")
+
+			_, err := s.Take(t.Context(), "abcdefghijkl", secret.TokenHash)
+			require.Error(t, err)
+			require.NotErrorIs(t, err, store.ErrNotFound)
+
+			assert.InDelta(t, time.Hour.Seconds(), mr.TTL("embrr:abcdefghijkl").Seconds(), 2, "the expiry is the secret's own again")
+
+			_, err = s.Peek(t.Context(), "abcdefghijkl", secret.TokenHash)
+			require.NoError(t, err, "the secret is unclaimed again")
+
+			got, err := s.Take(t.Context(), "abcdefghijkl", secret.TokenHash)
+			require.NoError(t, err)
+			assert.Equal(t, secret.Blob, got.Blob)
+		})
+	}
+}
+
+func TestStore_Release(t *testing.T) {
+	mr := miniredis.RunT(t)
+	s := newTestStore(t, "redis://"+mr.Addr()+"/0")
+	secret := storeOne(t, s, "abcdefghijkl")
+
+	key := "embrr:abcdefghijkl"
+	claim := newClaim()
+	grace := strconv.FormatInt(time.Minute.Milliseconds(), 10)
+
+	release := func(claim [claimSize]byte) int {
+		n, err := releaseScript.Run(t.Context(), s.client, []string{key}, claim[:]).Int()
+		require.NoError(t, err)
+
+		return n
+	}
+
+	assert.Equal(t, 0, release(claim), "nothing to release on an unclaimed secret")
+
+	require.NoError(t, claimScript.Run(t.Context(), s.client, []string{key}, secret.TokenHash[:], claim[:], grace).Err())
+
+	assert.Equal(t, 0, release(newClaim()), "another claim releases nothing")
+	assert.Equal(t, time.Minute, mr.TTL(key))
+
+	assert.Equal(t, 1, release(claim))
+	assert.Equal(t, 0, release(claim), "a release that runs again, as after a lost reply, changes nothing")
+
+	// A claim taken in between is not released by a late retry of the first release.
+	other := newClaim()
+	require.NoError(t, claimScript.Run(t.Context(), s.client, []string{key}, secret.TokenHash[:], other[:], grace).Err())
+	assert.Equal(t, 0, release(claim))
+
+	_, err := s.Peek(t.Context(), "abcdefghijkl", secret.TokenHash)
+	assert.ErrorIs(t, err, store.ErrNotFound, "still claimed by the other take")
+
+	mr.Del(key)
+	assert.Equal(t, 0, release(other), "a key that is gone releases nothing")
+}
+
 func TestNew_Timeouts(t *testing.T) {
 	mr := miniredis.RunT(t)
 
