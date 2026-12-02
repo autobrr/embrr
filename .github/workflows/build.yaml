@@ -62,11 +62,15 @@ jobs:
         working-directory: web
         run: pnpm build
 
-      - name: Save web production build to cache
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # The test and release jobs embed this build. A workflow artifact belongs to this run alone,
+      # and download-artifact checks its digest.
+      - name: Upload web production build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          name: web-dist
           path: web/dist
-          key: web-dist-${{ github.sha }}
+          if-no-files-found: error
+          retention-days: 1
 
   test:
     name: Test
@@ -98,12 +102,11 @@ jobs:
       - name: Test
         run: go test -race ./...
 
-      - name: Restore web production build from cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Download web production build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          name: web-dist
           path: web/dist
-          key: web-dist-${{ github.sha }}
-          fail-on-cache-miss: true
 
       - name: Build
         run: go build -o bin/embrr-server ./cmd/embrr-server
@@ -122,19 +125,21 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # A tag run can restore caches that other runs on main wrote. The release downloads its
+      # modules fresh, and go.sum checks them.
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
 
-      # GoReleaser builds the binaries with go build, which embeds web/dist as it is.
-      - name: Restore web production build from cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # GoReleaser builds the binaries with go build, which embeds web/dist as it is. Its before hook
+      # fails the release when web/dist holds no index.html.
+      - name: Download web production build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          name: web-dist
           path: web/dist
-          key: web-dist-${{ github.sha }}
-          fail-on-cache-miss: true
 
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
@@ -145,7 +150,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # The Dockerfile builds the web client in its own stage, so the image needs no cached web/dist.
+  # The Dockerfile builds the web client in its own stage, so the image needs no web-dist artifact.
   docker:
     name: Build Docker image
     needs: [ test ]
