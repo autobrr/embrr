@@ -1,0 +1,66 @@
+name: Vulnerability check
+
+# A new advisory can land on any day without a change in this repository. Running this check on
+# every pull request would fail unrelated work until someone updates the dependency, so it runs
+# where a finding has an owner: on pushes to main, weekly, on demand, and on pull requests that
+# change the dependencies or this check.
+on:
+  push:
+    branches:
+      - "main"
+  pull_request:
+    paths:
+      - 'go.mod'
+      - 'go.sum'
+      - 'web/package.json'
+      - 'web/pnpm-lock.yaml'
+      - '.github/workflows/vulncheck.yaml'
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: govulncheck
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The standard library advisories depend on the Go release, so this sets up the one go.mod
+      # names, as the build does.
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # go run with a version checks the module against the checksum database.
+      - name: Run govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+  web:
+    name: pnpm audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+
+      # The production dependencies ship in the bundle; the dev dependencies only run during the
+      # build. pnpm 12 is a native executable, and the audit reads the lockfile without installing
+      # anything, so this job needs no Node setup.
+      - name: Run pnpm audit
+        working-directory: web
+        run: pnpm audit --prod
