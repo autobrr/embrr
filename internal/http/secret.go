@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"io"
 	"net/http"
+	"os"
 	"strconv"
 	"time"
 
@@ -40,6 +41,7 @@ type secretHandler struct {
 	budget    *byteBudget
 	transfers *transferLimiter
 	quota     *storedQuota
+	pace      pace
 
 	maxSecretSize int64
 	defaultTTL    time.Duration
@@ -56,6 +58,7 @@ func newSecretHandler(log zerolog.Logger, cfg *config.Config, secrets secretStor
 		budget:        newByteBudget(int64(cfg.Limits.MaxInFlight)),
 		transfers:     newTransferLimiter(cfg.Limits.Client.MaxTransfers),
 		quota:         newStoredQuota(int64(cfg.Limits.Client.MaxStored), int64(cfg.Limits.MaxSecretSize), time.Now),
+		pace:          defaultPace(),
 		maxSecretSize: int64(cfg.Limits.MaxSecretSize),
 		defaultTTL:    cfg.Limits.DefaultTTL,
 		maxTTL:        cfg.Limits.MaxTTL,
@@ -128,7 +131,11 @@ func (h *secretHandler) store(w http.ResponseWriter, r *http.Request) {
 	}
 	defer h.budget.release(size)
 
-	blob, status, err := h.readBlob(w, r)
+	body := h.pace.body(w, r.Body)
+
+	blob, status, err := h.readBlob(w, body, r.ContentLength)
+	body.finish()
+
 	if err != nil {
 		writeError(w, status, err.Error())
 		return
@@ -146,6 +153,8 @@ func (h *secretHandler) store(w http.ResponseWriter, r *http.Request) {
 		id := h.newID()
 
 		err := h.secrets.Store(r.Context(), id, data)
+		h.pace.answerBy(w)
+
 		if errors.Is(err, store.ErrExists) {
 			continue
 		}
@@ -221,6 +230,8 @@ func (h *secretHandler) take(w http.ResponseWriter, r *http.Request) {
 	defer h.budget.release(info.Size)
 
 	data, err := h.secrets.Take(r.Context(), id, token.Hash())
+	h.pace.answerBy(w)
+
 	if err != nil {
 		h.writeStoreError(w, err)
 		return
@@ -233,9 +244,10 @@ func (h *secretHandler) take(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set(headerExpiresAt, data.ExpiresAt.UTC().Format(time.RFC3339))
 	w.WriteHeader(http.StatusOK)
 
-	// The secret is gone from the store at this point. A client that drops the connection now
-	// loses it, which is the price of deleting in the same step as reading.
-	if _, err := w.Write(data.Blob); err != nil {
+	// The secret is gone from the store at this point. A client that drops the connection now, or
+	// reads too slowly for the pace, loses it, which is the price of deleting in the same step as
+	// reading.
+	if err := h.pace.write(w, data.Blob); err != nil {
 		h.log.Debug().Err(err).Msg("could not write secret")
 	}
 }
@@ -296,17 +308,21 @@ func (h *secretHandler) parseTTL(value string) (time.Duration, error) {
 
 // readBlob reads the body up to the size limit, which it enforces while reading, so a client that
 // sends no Content-Length or a false one cannot make the server buffer more.
-func (h *secretHandler) readBlob(w http.ResponseWriter, r *http.Request) ([]byte, int, error) {
+func (h *secretHandler) readBlob(w http.ResponseWriter, body io.ReadCloser, contentLength int64) ([]byte, int, error) {
 	sizeHint := h.maxSecretSize
-	if r.ContentLength > 0 {
-		sizeHint = r.ContentLength
+	if contentLength > 0 {
+		sizeHint = contentLength
 	}
 
-	blob, err := readBody(http.MaxBytesReader(w, r.Body, h.maxSecretSize), int(sizeHint))
+	blob, err := readBody(http.MaxBytesReader(w, body, h.maxSecretSize), int(sizeHint))
 	if err != nil {
 		var maxBytesErr *http.MaxBytesError
 		if errors.As(err, &maxBytesErr) {
 			return nil, http.StatusRequestEntityTooLarge, errTooLarge(h.maxSecretSize)
+		}
+
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			return nil, http.StatusRequestTimeout, errors.New("the upload stalled or was too slow")
 		}
 
 		return nil, http.StatusBadRequest, errors.New("could not read body")

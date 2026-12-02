@@ -80,10 +80,10 @@ func newServer(log zerolog.Logger, cfg *config.Config, store serverStore, build 
 	s.httpServer = &http.Server{
 		Handler:           s.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
-		// A secret is uploaded in one request body, which takes a few minutes at the default
-		// limit on a slow uplink.
-		ReadTimeout:    10 * time.Minute,
-		WriteTimeout:   10 * time.Minute,
+		// These cover a request without a blob. An upload and a download move the deadlines of their
+		// connection as their bytes move, see pace.
+		ReadTimeout:    30 * time.Second,
+		WriteTimeout:   time.Minute,
 		IdleTimeout:    2 * time.Minute,
 		MaxHeaderBytes: maxHeaderBytes,
 		ErrorLog:       stdlog.New(serverErrorWriter{log: s.log}, "", 0),
