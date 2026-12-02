@@ -23,6 +23,11 @@ updates:
       docker:
         patterns:
           - "*"
+    # Node moves to the next LTS major by hand, together with NODE_VERSION in the build
+    # workflow. Odd majors are short-lived, and a new major can drop tools the build uses.
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: gomod
     directory: /

@@ -19,7 +19,7 @@ on:
 env:
   REGISTRY: ghcr.io
   REGISTRY_IMAGE: ghcr.io/${{ github.repository }}
-  NODE_VERSION: '24'
+  NODE_VERSION: '26'
 
 permissions:
   contents: read
