@@ -27,11 +27,14 @@ const viewExample = `  embrr view 'https://example.com/s/Kx7mP2nQa81Z#iZcj...'
 const viewLong = `Fetch a secret, decrypt it and print it. The server deletes the secret when it hands it over,
 so a link opens once. The link is an argument, or comes from stdin.
 
-Text goes to stdout. A file is saved with mode 0600, in the current directory under its own name
-unless --output says otherwise, and the path is printed on stderr. A file that exists is never
-overwritten: the new one gets a number, report (1).pdf, unless --force is set. A name that starts
-with a dot is saved with a _ in front, .env as _.env, since it could be a config file another
-program runs. --output with the exact path of the file keeps the name you give.
+Text goes to stdout. On a terminal, control characters in it are shown escaped, \x1b, so the
+terminal does not act on them. Piped or redirected, the text is byte for byte.
+
+A file is saved with mode 0600, in the current directory under its own name unless --output says
+otherwise, and the path is printed on stderr. A file that exists is never overwritten: the new one
+gets a number, report (1).pdf, unless --force is set. A name that starts with a dot is saved with
+a _ in front, .env as _.env, since it could be a config file another program runs. --output with
+the exact path of the file keeps the name you give.
 
 If the file cannot be written where it should go, it is saved in the temp directory instead and
 the path is printed, because the secret cannot be fetched again.`
@@ -196,6 +199,10 @@ func (a *App) printJSON(v any) error {
 		return errors.Wrap(err, "could not encode the result")
 	}
 
+	if a.OutTTY {
+		out = escapeJSONControls(out)
+	}
+
 	fmt.Fprintf(a.Out, "%s\n", out)
 
 	return nil
@@ -233,12 +240,21 @@ func (a *App) deliver(opts *viewOptions, envelope secret.Envelope) error {
 			out, isTTY = a.Err, a.ErrTTY
 		}
 
-		text := envelope.Text
-		if isTTY && !strings.HasSuffix(text, "\n") {
-			text += "\n"
+		text, escaped := envelope.Text, false
+		if isTTY {
+			text, escaped = escapeControls(text)
+
+			if !strings.HasSuffix(text, "\n") {
+				text += "\n"
+			}
 		}
 
-		if _, err := io.WriteString(out, text); err != nil {
+		_, err := io.WriteString(out, text)
+		if err == nil && escaped {
+			fmt.Fprintln(a.Err, escapedNotice)
+		}
+
+		if err != nil {
 			path, rerr := writeRescue(a.TempDir, "text.txt", []byte(envelope.Text))
 			if rerr != nil {
 				return errors.Wrap(err, "could not write the text, and it could not be saved either")
