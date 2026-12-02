@@ -20,12 +20,36 @@ func TestByteBudget(t *testing.T) {
 	b := newByteBudget(100)
 
 	assert.True(t, b.reserve(60))
+	assert.True(t, b.fits(40))
+	assert.False(t, b.fits(41))
+	assert.Equal(t, int64(60), b.used, "asking reserves nothing")
+
 	assert.True(t, b.reserve(40), "up to the budget")
 	assert.False(t, b.reserve(1), "one byte over")
 
 	b.release(40)
 	assert.False(t, b.reserve(41))
 	assert.True(t, b.reserve(40))
+}
+
+func TestReservation(t *testing.T) {
+	b := newByteBudget(100)
+	r := b.reservation()
+
+	assert.True(t, r.grow(30))
+	assert.True(t, r.grow(60))
+	assert.False(t, r.grow(11), "past the budget")
+	assert.Equal(t, int64(90), b.used, "a refused step reserves nothing")
+
+	r.shrinkTo(50)
+	assert.Equal(t, int64(50), b.used)
+
+	r.shrinkTo(70)
+	assert.Equal(t, int64(50), b.used, "shrinking never grows")
+
+	r.release()
+	r.release()
+	assert.Zero(t, b.used, "released once")
 }
 
 func TestTransferLimiter(t *testing.T) {
@@ -90,7 +114,8 @@ func TestSecretHandler_Budget(t *testing.T) {
 	assert.Equal(t, blob, w.Body.Bytes())
 }
 
-func TestSecretHandler_UploadReservesBeforeReading(t *testing.T) {
+// An upload that does not fit when it arrives is refused before the server reads its body.
+func TestSecretHandler_UploadRefusedBeforeReading(t *testing.T) {
 	cfg := testConfig(t, "/")
 	cfg.Limits.MaxInFlight = 100
 	ts := newTestServer(t, cfg, nil, nil)
@@ -108,7 +133,7 @@ func TestSecretHandler_UploadReservesBeforeReading(t *testing.T) {
 	assertAPIError(t, w, http.StatusServiceUnavailable)
 	assert.Zero(t, body.n, "the body is not read")
 
-	// Without a Content-Length an upload may be as large as the limit, and reserves that.
+	// Without a Content-Length an upload may be as large as the limit, and that has to fit.
 	r = httptest.NewRequest(http.MethodPost, "/api/v1/secrets", strings.NewReader("short"))
 	r.ContentLength = -1
 	r.Header.Set(headerToken, key.AccessToken().String())

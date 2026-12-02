@@ -15,8 +15,12 @@ const (
 )
 
 // byteBudget caps the bytes of the uploads and downloads the process holds in memory at once. A
-// request reserves its size before the body moves, and one that does not fit is refused, never
-// queued: a queue would hold the connection and the client would not know how long.
+// request that does not fit is refused, never queued: a queue would hold the connection and the
+// client would not know how long.
+//
+// A download reserves the size of its secret before the secret is taken. An upload reserves as its
+// buffer grows, so the budget counts bytes the server holds and not bytes a client only declared:
+// a request that declares the largest size and sends nothing reserves one small buffer.
 type byteBudget struct {
 	m    sync.Mutex
 	used int64
@@ -45,6 +49,48 @@ func (b *byteBudget) release(n int64) {
 	defer b.m.Unlock()
 
 	b.used -= n
+}
+
+// fits reports whether n more bytes fit right now, and reserves nothing. An upload asks before its
+// body is read, so a busy server refuses it before the client sends the body.
+func (b *byteBudget) fits(n int64) bool {
+	b.m.Lock()
+	defer b.m.Unlock()
+
+	return b.used+n <= b.max
+}
+
+// reservation is what one transfer holds of the budget.
+type reservation struct {
+	budget *byteBudget
+	held   int64
+}
+
+func (b *byteBudget) reservation() *reservation {
+	return &reservation{budget: b}
+}
+
+// grow reserves n more bytes and reports whether they fit.
+func (r *reservation) grow(n int) bool {
+	if !r.budget.reserve(int64(n)) {
+		return false
+	}
+
+	r.held += int64(n)
+
+	return true
+}
+
+// shrinkTo gives back what the reservation holds beyond n bytes.
+func (r *reservation) shrinkTo(n int64) {
+	if r.held > n {
+		r.budget.release(r.held - n)
+		r.held = n
+	}
+}
+
+func (r *reservation) release() {
+	r.shrinkTo(0)
 }
 
 // transferLimiter caps the uploads and downloads in progress per client, so one client cannot hold

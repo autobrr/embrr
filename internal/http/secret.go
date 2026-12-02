@@ -125,16 +125,26 @@ func (h *secretHandler) store(w http.ResponseWriter, r *http.Request) {
 	}
 	defer h.quota.release(claim)
 
-	if !h.budget.reserve(size) {
+	// The whole upload has to fit now, so a busy server refuses before the client sends its body.
+	// The bytes are reserved as they arrive: a client that declares a large body and sends none
+	// would otherwise hold the budget with its headers alone.
+	if !h.budget.fits(size) {
 		writeBusy(w)
 		return
 	}
-	defer h.budget.release(size)
+
+	held := h.budget.reservation()
+	defer held.release()
 
 	body := h.pace.body(w, r.Body)
 
-	blob, status, err := h.readBlob(w, body, r.ContentLength)
+	blob, status, err := h.readBlob(w, body, r.ContentLength, held)
 	body.finish()
+
+	if errors.Is(err, errNoRoom) {
+		writeBusy(w)
+		return
+	}
 
 	if err != nil {
 		writeError(w, status, err.Error())
@@ -308,14 +318,18 @@ func (h *secretHandler) parseTTL(value string) (time.Duration, error) {
 
 // readBlob reads the body up to the size limit, which it enforces while reading, so a client that
 // sends no Content-Length or a false one cannot make the server buffer more.
-func (h *secretHandler) readBlob(w http.ResponseWriter, body io.ReadCloser, contentLength int64) ([]byte, int, error) {
+func (h *secretHandler) readBlob(w http.ResponseWriter, body io.ReadCloser, contentLength int64, held *reservation) ([]byte, int, error) {
 	sizeHint := h.maxSecretSize
 	if contentLength > 0 {
 		sizeHint = contentLength
 	}
 
-	blob, err := readBody(http.MaxBytesReader(w, body, h.maxSecretSize), int(sizeHint))
+	blob, err := readBody(http.MaxBytesReader(w, body, h.maxSecretSize), int(sizeHint), held.grow)
 	if err != nil {
+		if errors.Is(err, errNoRoom) {
+			return nil, http.StatusServiceUnavailable, err
+		}
+
 		var maxBytesErr *http.MaxBytesError
 		if errors.As(err, &maxBytesErr) {
 			return nil, http.StatusRequestEntityTooLarge, errTooLarge(h.maxSecretSize)
@@ -327,6 +341,9 @@ func (h *secretHandler) readBlob(w http.ResponseWriter, body io.ReadCloser, cont
 
 		return nil, http.StatusBadRequest, errors.New("could not read body")
 	}
+
+	// The buffer may have been larger than the body that came.
+	held.shrinkTo(int64(len(blob)))
 
 	if len(blob) == 0 {
 		return nil, http.StatusBadRequest, errors.New("body is empty")
@@ -343,40 +360,61 @@ func (h *secretHandler) readBlob(w http.ResponseWriter, body io.ReadCloser, cont
 // first byte, whatever length it declares.
 const readBufferSize = 16 << 10
 
+// errNoRoom is an upload whose buffer could not grow within the byte budget.
+var errNoRoom = errors.New("no room for the body in the byte budget")
+
 // readBody reads r to the end. Its buffer starts at readBufferSize and doubles as bytes arrive,
 // never past sizeHint, so the memory an upload holds follows what the client has sent and not
 // what it declared: at most twice what arrived. A body of exactly sizeHint bytes then ends in a
 // buffer of exactly that capacity, without a final copy. The slice it returns has no spare
 // capacity, because a store keeps it as it is.
-func readBody(r io.Reader, sizeHint int) ([]byte, error) {
-	buf := make([]byte, 0, min(readBufferSize, max(sizeHint, 1)))
+//
+// grow is asked for every byte of buffer before it is allocated, and readBody gives up with
+// errNoRoom when it says no.
+func readBody(r io.Reader, sizeHint int, grow func(n int) bool) ([]byte, error) {
+	size := min(readBufferSize, max(sizeHint, 1))
+	if !grow(size) {
+		return nil, errNoRoom
+	}
+
+	buf := make([]byte, 0, size)
 
 	for {
 		if len(buf) == cap(buf) {
+			var probe [1]byte
+
+			more := 0
+
 			if len(buf) >= sizeHint {
 				// Most bodies end at the hint. Look for the end with one byte before growing.
-				var probe [1]byte
-
 				n, err := r.Read(probe[:])
-				if n > 0 {
-					buf = append(buf, probe[0])
+				if n == 0 {
+					if errors.Is(err, io.EOF) {
+						break
+					}
+
+					if err != nil {
+						return nil, err
+					}
+
 					continue
 				}
 
-				if errors.Is(err, io.EOF) {
-					break
-				}
-
-				if err != nil {
-					return nil, err
-				}
-
-				continue
+				more = n
 			}
 
-			grown := make([]byte, len(buf), min(2*cap(buf), sizeHint))
+			size := 2 * cap(buf)
+			if more == 0 {
+				size = min(size, sizeHint)
+			}
+
+			if !grow(size - cap(buf)) {
+				return nil, errNoRoom
+			}
+
+			grown := make([]byte, len(buf), size)
 			copy(grown, buf)
-			buf = grown
+			buf = append(grown, probe[:more]...)
 		}
 
 		n, err := r.Read(buf[len(buf):cap(buf)])

@@ -92,7 +92,7 @@ The server checks the token, the `ttl`, the `Content-Length` and its limits befo
 - `408` the body stalled for 30 seconds or arrived at less than 25 KB/s on average after the first 30 seconds
 - `413` body, or `Content-Length`, larger than `maxSecretSize`
 - `429` the client has too many uploads and downloads in progress, with `Retry-After`, or has as many unread secrets stored as the server allows, without one, since that frees up only when someone opens a secret
-- `503` the server holds as many bytes of uploads and downloads as it may, with `Retry-After`. An upload without `Content-Length` counts as `maxSecretSize`.
+- `503` the server holds as many bytes of uploads and downloads as it may, with `Retry-After`. An upload without `Content-Length` counts as `maxSecretSize`. The answer can also come after the server has read part of the body, when the room ran out while the upload arrived.
 - `507` the store is full: the in-memory store is at `storage.memory.maxSize`, Redis is at its `maxmemory`, or the server counts as many unread secrets as it can
 
 ### `HEAD /secrets/{id}`

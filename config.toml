@@ -77,8 +77,9 @@ maxSecretSize = "26MiB"
 defaultTTL = "24h"
 maxTTL = "168h"
 # Bytes of uploads and downloads the server holds in memory at once. An upload
-# reserves its size before it is read, a download before the secret is
-# deleted, and one that does not fit is refused with 503 and Retry-After.
+# has to fit when it arrives and reserves its bytes as they come in, a download
+# reserves its size before the secret is deleted, and one that does not fit is
+# refused with 503 and Retry-After.
 # Always on. The default is 8 times maxSecretSize and follows it, so leave it
 # unset unless you mean to change it. The process needs memory for the store,
 # about twice this, and some 30 MiB for itself.
