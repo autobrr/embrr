@@ -3,6 +3,7 @@ package http
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json/v2"
 	"io"
 	"net/http"
@@ -370,21 +371,71 @@ func TestServer_APIRouting(t *testing.T) {
 func TestServer_SecurityHeaders(t *testing.T) {
 	ts := newTestServer(t, testConfig(t, "/"), nil, nil)
 
-	for _, path := range []string{"api/v1/config", "", "s/AAAAAAAAAAAA"} {
+	for _, path := range []string{"api/v1/config", "api/v1/nothing", "", "s/AAAAAAAAAAAA"} {
 		w := ts.do(t, http.MethodGet, path, "", nil)
 
 		assert.Equalf(t, "no-referrer", w.Header().Get("Referrer-Policy"), path)
 		assert.Equalf(t, "nosniff", w.Header().Get("X-Content-Type-Options"), path)
 		assert.Equalf(t, "DENY", w.Header().Get("X-Frame-Options"), path)
 		assert.NotEmptyf(t, w.Header().Get("Content-Security-Policy"), path)
+		assert.Equalf(t, "same-origin", w.Header().Get("Cross-Origin-Opener-Policy"), path)
+		assert.Equalf(t, "same-origin", w.Header().Get("Cross-Origin-Resource-Policy"), path)
+		assert.Equalf(t, permissionsPolicy, w.Header().Get("Permissions-Policy"), path)
+		assert.Emptyf(t, w.Header().Get("Strict-Transport-Security"), "%s over plain HTTP", path)
 	}
+
+	assert.Contains(t, permissionsPolicy, "camera=()")
+	assert.Contains(t, permissionsPolicy, "clipboard-write=(self)")
+	assert.Contains(t, permissionsPolicy, "web-share=(self)")
 
 	w := ts.do(t, http.MethodGet, "api/v1/config", "", nil)
 	assert.Equal(t, apiCSP, w.Header().Get("Content-Security-Policy"))
+	assert.Equal(t, "noindex", w.Header().Get("X-Robots-Tag"))
+
+	w = ts.do(t, http.MethodGet, "api/v1/nothing", "", nil)
+	assert.Equal(t, "noindex", w.Header().Get("X-Robots-Tag"), "an API 404 too")
 
 	w = ts.do(t, http.MethodGet, "", "", nil)
 	assert.Equal(t, webCSP, w.Header().Get("Content-Security-Policy"))
 	assert.NotContains(t, webCSP, "unsafe-inline")
+	assert.Empty(t, w.Header().Get("X-Robots-Tag"), "the start page may be indexed")
+}
+
+func TestServer_StrictTransportSecurity(t *testing.T) {
+	ts := newTestServer(t, testConfig(t, "/"), nil, nil)
+
+	tests := []struct {
+		name       string
+		remoteAddr string
+		proto      string
+		tls        bool
+		want       string
+	}{
+		{name: "plain http", remoteAddr: "203.0.113.9:4711"},
+		{name: "tls", remoteAddr: "203.0.113.9:4711", tls: true, want: hsts},
+		{name: "https from a trusted proxy", remoteAddr: "127.0.0.1:4711", proto: "https", want: hsts},
+		{name: "http from a trusted proxy", remoteAddr: "127.0.0.1:4711", proto: "http"},
+		{name: "https from an untrusted peer", remoteAddr: "203.0.113.9:4711", proto: "https"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, path := range []string{"/", "/api/v1/config"} {
+				r := httptest.NewRequest(http.MethodGet, path, nil)
+				r.RemoteAddr = tt.remoteAddr
+				if tt.proto != "" {
+					r.Header.Set("X-Forwarded-Proto", tt.proto)
+				}
+				if tt.tls {
+					r.TLS = &tls.ConnectionState{}
+				}
+
+				w := httptest.NewRecorder()
+				ts.handler.ServeHTTP(w, r)
+
+				assert.Equal(t, tt.want, w.Header().Get("Strict-Transport-Security"), path)
+			}
+		})
+	}
 }
 
 func TestHealthHandler(t *testing.T) {

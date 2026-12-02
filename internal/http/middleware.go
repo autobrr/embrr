@@ -28,8 +28,40 @@ const webCSP = "default-src 'self'; " +
 // opened directly.
 const apiCSP = "default-src 'none'; frame-ancestors 'none'; sandbox"
 
+// permissionsPolicy turns off the browser features the web client does not use. It writes to the
+// clipboard and opens the share sheet, and a video it shows may go full screen.
+const permissionsPolicy = "accelerometer=(), " +
+	"autoplay=(), " +
+	"browsing-topics=(), " +
+	"camera=(), " +
+	"clipboard-read=(), " +
+	"clipboard-write=(self), " +
+	"display-capture=(), " +
+	"encrypted-media=(), " +
+	"fullscreen=(self), " +
+	"geolocation=(), " +
+	"gyroscope=(), " +
+	"hid=(), " +
+	"idle-detection=(), " +
+	"magnetometer=(), " +
+	"microphone=(), " +
+	"midi=(), " +
+	"payment=(), " +
+	"picture-in-picture=(), " +
+	"publickey-credentials-get=(), " +
+	"screen-wake-lock=(), " +
+	"serial=(), " +
+	"usb=(), " +
+	"web-share=(self), " +
+	"xr-spatial-tracking=()"
+
+// hsts has no includeSubDomains, since embrr may share its host name with apps it knows nothing of.
+const hsts = "max-age=31536000"
+
 // securityHeaders applies to every response. no-referrer keeps the path of a share link from
-// leaking to other sites.
+// leaking to other sites. The cross-origin policies keep other sites from holding a window on embrr
+// or loading its responses. Strict-Transport-Security goes out only over HTTPS, where a browser
+// takes it, so a server tried out on plain HTTP does not lock its host name to HTTPS.
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -37,17 +69,25 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Content-Security-Policy", webCSP)
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		h.Set("Cross-Origin-Resource-Policy", "same-origin")
+		h.Set("Permissions-Policy", permissionsPolicy)
+
+		if isHTTPS(r) {
+			h.Set("Strict-Transport-Security", hsts)
+		}
 
 		next.ServeHTTP(w, r)
 	})
 }
 
-// apiHeaders keeps API responses, a blob above all, out of every cache.
+// apiHeaders keeps API responses, a blob above all, out of every cache and every search index.
 func apiHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Cache-Control", "no-store")
 		h.Set("Content-Security-Policy", apiCSP)
+		h.Set("X-Robots-Tag", "noindex")
 
 		next.ServeHTTP(w, r)
 	})
