@@ -125,6 +125,7 @@ func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
 
 	r.Use(resolveClient(s.trustedProxies))
+	r.Use(assignRequestID(s.log))
 	r.Use(recoverer(s.log))
 	r.Use(requestLogger(s.log))
 	r.Use(securityHeaders)
