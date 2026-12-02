@@ -1,1 +1,9 @@
-{}
+{
+  "status": {
+    "sealed": "Selado",
+    "waiting": "Ainda não aberto",
+    "revealed": "Aberto",
+    "gone": "Não existe mais",
+    "error": "Erro"
+  }
+}
