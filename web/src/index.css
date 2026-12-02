@@ -56,19 +56,24 @@
     background: var(--accent-soft);
     color: var(--ink);
   }
+
+  /* An empty dir="auto" field resolves to left to right, which would put an Arabic placeholder on
+     the wrong side. */
+  textarea:placeholder-shown {
+    direction: inherit;
+  }
 }
 
 /* Arabic and Devanagari join their letters, so spacing them out breaks the words. Neither they nor
    Chinese have an italic, and a slanted fallback is not one. This is unlayered to win over the
-   tracking and italic utilities; text marked left to right is code or a link and keeps its own. */
-:lang(ar) :not([dir="ltr"], [dir="ltr"] *),
-:lang(hi) :not([dir="ltr"], [dir="ltr"] *) {
+   tracking and italic utilities. Text marked left to right inside the page is code or a link and
+   keeps its own; <html> itself says dir="ltr" for Hindi and Chinese, hence "body". */
+:is(:lang(ar), :lang(hi)) :not(body [dir="ltr"], body [dir="ltr"] *) {
   letter-spacing: normal;
 }
 
-:lang(ar) :not([dir="ltr"], [dir="ltr"] *),
-:lang(hi) :not([dir="ltr"], [dir="ltr"] *),
-:lang(zh) :not([dir="ltr"], [dir="ltr"] *) {
+:is(:lang(ar), :lang(hi), :lang(zh)) :not(body [dir="ltr"], body [dir="ltr"] *),
+:is(:lang(ar), :lang(hi), :lang(zh)) ::placeholder {
   font-style: normal;
 }
 
