@@ -164,6 +164,10 @@ jobs:
           path: |
             dist/*.tar.gz
             dist/*.zip
+            dist/*.deb
+            dist/*.rpm
+            dist/*.apk
+            dist/*.pkg.tar.zst
             dist/checksums.txt
           if-no-files-found: error
           retention-days: 1
@@ -171,7 +175,7 @@ jobs:
   # A job of its own, so the OIDC token that signs the attestation is never available to
   # GoReleaser, and the signing step cannot write to the release.
   attest:
-    name: Attest release archives
+    name: Attest release archives and packages
     if: ${{ !github.event.repository.private }}
     needs: [ release ]
     runs-on: ubuntu-latest
@@ -193,6 +197,10 @@ jobs:
           subject-path: |
             dist/*.tar.gz
             dist/*.zip
+            dist/*.deb
+            dist/*.rpm
+            dist/*.apk
+            dist/*.pkg.tar.zst
             dist/checksums.txt
 
   # The Dockerfile builds the web client in its own stage, so the image needs no web-dist artifact.

@@ -12,7 +12,7 @@ How the link, the encryption and the API work is in [docs/protocol.md](docs/prot
 
 ## Install
 
-Release archives for Linux, macOS, Windows and FreeBSD on amd64 and arm64 are on the [releases page](https://github.com/autobrr/embrr/releases). The `embrr-server` archives hold the server, which has the web UI built in, and the `embrr` archives hold the [CLI](#cli).
+Release archives for Linux, macOS, Windows and FreeBSD on amd64 and arm64 are on the [releases page](https://github.com/autobrr/embrr/releases). The `embrr-server` archives hold the server, which has the web UI built in, and the `embrr` archives hold the [CLI](#cli). The CLI also comes as `deb`, `rpm`, `apk` and Arch Linux packages.
 
 The Docker image is `ghcr.io/autobrr/embrr`. [distrib/docker/compose.yml](distrib/docker/compose.yml) is a starting point, with an optional Redis service.
 
@@ -131,7 +131,14 @@ Anyone who can reach the server can store a secret. Limit who that is in the pro
 go install github.com/autobrr/embrr/cmd/embrr@latest
 ```
 
-Release binaries for Linux, macOS, Windows and FreeBSD are on the [releases page](https://github.com/autobrr/embrr/releases), in the `embrr_` archives.
+Release binaries for Linux, macOS, Windows and FreeBSD are on the [releases page](https://github.com/autobrr/embrr/releases), in the `embrr_` archives. For Linux the same page has `deb`, `rpm`, `apk` and Arch Linux packages, which install `/usr/bin/embrr`:
+
+```sh
+sudo apt install ./embrr_*_linux_amd64.deb
+sudo dnf install ./embrr_*_linux_amd64.rpm
+sudo apk add --allow-untrusted ./embrr_*_linux_amd64.apk
+sudo pacman -U ./embrr_*_linux_amd64.pkg.tar.zst
+```
 
 ### Server
 

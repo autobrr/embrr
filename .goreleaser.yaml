@@ -90,6 +90,24 @@ archives:
       - LICENSE
       - README.md
 
+# Linux packages of the CLI. The server is left out: it runs as a service, which the Docker image
+# covers, and a package for it would need a systemd unit and a user.
+nfpms:
+  - id: embrr
+    package_name: embrr
+    ids:
+      - embrr
+    homepage: https://github.com/autobrr/embrr
+    maintainer: Autobrr <packages@autobrr.com>
+    # One line, because rpm takes the first line as the package summary.
+    description: Command line client for embrr, self-hosted one-time secret sharing.
+    license: MIT
+    formats:
+      - apk
+      - deb
+      - rpm
+      - archlinux
+
 checksum:
   name_template: checksums.txt
 
