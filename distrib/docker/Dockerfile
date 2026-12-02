@@ -1,7 +1,17 @@
-# --- web build stage goes here ---------------------------------------------------
-# The web client gets its own stage here, named web-builder, that writes
-# /web/dist. The go build below then mounts it over web/dist so it is embedded.
-# Until then the server serves a placeholder page and the full API.
+# The web build is the same on every platform, so it runs once, on the builder's.
+FROM --platform=$BUILDPLATFORM node:24-alpine AS web-builder
+
+RUN corepack enable
+
+WORKDIR /src/web
+
+COPY web/package.json web/pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+
+COPY web/ ./
+# The type check covers the web tests, which import the protocol test vectors.
+COPY pkg/secret/testdata/vectors.json /src/pkg/secret/testdata/vectors.json
+RUN pnpm build
 
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine3.24 AS app-builder
 
@@ -20,9 +30,9 @@ ARG BUILDTIME
 ARG TARGETOS
 ARG TARGETARCH
 
-# With the web stage in place, add this mount to the RUN below:
-#   --mount=type=bind,from=web-builder,source=/web/dist,target=web/dist
+# The web build is mounted over web/dist, so the binary embeds it.
 RUN --network=none --mount=target=. \
+    --mount=type=bind,from=web-builder,source=/src/web/dist,target=web/dist \
     GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags "-s -w \
       -X github.com/autobrr/embrr/internal/buildinfo.Version=${VERSION} \

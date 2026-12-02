@@ -58,7 +58,7 @@ Text + file:  0x01 │ text_len u32 │ text │ name_len u16 │ name │ mime_
 - `name` is the file's base name in UTF-8, at most 255 bytes.
 - `mime` is printable ASCII (`0x20`..`0x7e`), at most 255 bytes, `application/octet-stream` if unknown.
 - A writer rejects what breaks these rules. A reader rejects only an unknown type byte and any length that runs past the end, and repairs the rest: the secret is already deleted from the server when the envelope is decoded, so a rejection would lose it.
-- A reader sanitises `name` before it is used: invalid UTF-8 becomes U+FFFD, everything up to the last `/` or `\` is dropped, every character below U+0020 and U+007F becomes `_`, and surrounding whitespace is trimmed. When that leaves an empty name, `.` or `..`, the name is `secret` plus an extension the reader picks from the MIME type (`.bin` when it knows none). The `names` vectors pin this down for the MIME types they use.
+- A reader sanitises `name` before it is used: each run of invalid UTF-8 bytes becomes one U+FFFD, a leading byte-order mark is kept, everything up to the last `/` or `\` is dropped, every character below U+0020 and U+007F becomes `_`, and surrounding whitespace is trimmed. When that leaves an empty name, `.` or `..`, the name is `secret` plus an extension the reader picks from the MIME type (`.bin` when it knows none). The `names` vectors pin this down for the MIME types they use.
 - A reader takes a `mime` that is empty or not printable ASCII as `application/octet-stream`.
 
 ## HTTP API

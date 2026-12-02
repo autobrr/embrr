@@ -1,0 +1,65 @@
+{
+  "title": "Share a secret, once",
+  "lead": "Your browser encrypts it before anything is sent. The link opens it one time, then it is deleted.",
+  "text": {
+    "label": "Secret",
+    "placeholder": "A password, an API key, a private note…",
+    "hint": "Text, a file, or both. Ctrl+Enter creates the link.",
+    "size": "{{size}} of {{max}}"
+  },
+  "file": {
+    "choose": "Attach a file",
+    "orDrop": "or drop one here",
+    "drop": "Drop the file to attach it",
+    "limit": "up to {{size}}",
+    "remove": "Remove {{name}}"
+  },
+  "lifetime": {
+    "label": "Expires after"
+  },
+  "submit": {
+    "idle": "Create link",
+    "encrypting": "Encrypting…",
+    "uploading": "Uploading…"
+  },
+  "errors": {
+    "fileTooLarge": "This file is {{size}}. This server takes secrets up to {{max}}.",
+    "tooLarge": "This secret is too large. This server takes secrets up to {{max}}.",
+    "oneFile": "A secret holds one file. Put several files in a zip to send them together.",
+    "serverFull": "The server has no room for new secrets right now. Try again later or with a smaller file.",
+    "network": "Could not reach the server. Check your connection and try again.",
+    "rejected": "The server did not accept the secret: {{message}}",
+    "server": "The server ran into a problem (HTTP {{status}}). Try again in a moment.",
+    "encrypt": "Your browser could not encrypt the secret. Try again, or use another browser.",
+    "readFile": "The file could not be read. It may have been moved or changed; attach it again."
+  },
+  "points": {
+    "encrypted": {
+      "title": "Encrypted here",
+      "body": "The key stays in the link and never reaches the server."
+    },
+    "once": {
+      "title": "Opens once",
+      "body": "Reading it deletes it from the server in the same step."
+    },
+    "expires": {
+      "title": "Expires on its own",
+      "body": "Unread secrets are deleted when time runs out, after {{max}} at most."
+    },
+    "more": "How it works"
+  },
+  "sealed": {
+    "title": "Your link is ready",
+    "lead": "Send it to the person who needs the secret. It opens once, then the secret is deleted.",
+    "linkLabel": "Share link",
+    "copy": "Copy link",
+    "copied": "Link copied",
+    "share": "Share",
+    "expires": "Expires",
+    "views": "Can be opened",
+    "once": "Once",
+    "onceDetail": "Then it is deleted from the server",
+    "onlyNow": "This is the only time the link is shown. The key is not kept anywhere else, so copy the link before you leave this page.",
+    "another": "Create another secret"
+  }
+}

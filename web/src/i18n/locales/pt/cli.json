@@ -1,0 +1,53 @@
+{
+  "eyebrow": "Linha de comando",
+  "title": "embrr no terminal",
+  "lead": "O comando embrr criptografa e descriptografa na sua máquina, do mesmo jeito que esta página, e conversa com este servidor pela API dele. Os links que ele cria abrem no navegador, e os links criados no navegador abrem com ele.",
+  "install": {
+    "title": "Instalação",
+    "release": "Baixe o binário do embrr para o seu sistema na",
+    "releasesLink": "página de versões",
+    "go": "Ou compile com Go:"
+  },
+  "server": {
+    "title": "Aponte para este servidor",
+    "body": "Informe o servidor com --server ou defina-o uma vez no ambiente:",
+    "config": "Ou coloque-o no arquivo de configuração:",
+    "order": "--server tem prioridade sobre EMBRR_SERVER, que tem prioridade sobre o arquivo de configuração. Para abrir um link não é preciso configurar o servidor, porque o link já diz qual é."
+  },
+  "create": {
+    "title": "Criar um segredo",
+    "body": "embrr create criptografa texto, um arquivo ou os dois, envia o resultado e imprime o link. O texto vem de --text ou da entrada padrão.",
+    "examples": {
+      "text": "Texto a partir de um argumento",
+      "stdin": "Texto da entrada padrão, expirando em uma hora",
+      "file": "Um arquivo com uma anotação",
+      "lang": "Um arquivo para um destinatário que lê o seu idioma, imprimindo só o link",
+      "json": "Saída em JSON, para scripts"
+    }
+  },
+  "view": {
+    "title": "Abrir um segredo",
+    "body": "embrr view baixa um segredo, o que o apaga do servidor, descriptografa e imprime o texto. --output diz para onde vai um arquivo.",
+    "examples": {
+      "print": "Imprimir o segredo",
+      "output": "Salvar o arquivo em um diretório",
+      "stdout": "Escrever o arquivo na saída padrão",
+      "stdin": "Ler o link da entrada padrão"
+    },
+    "quote": "Coloque o link entre aspas simples. Os shells tratam # e ? como caracteres especiais, e um link sem aspas pode perder a chave."
+  },
+  "flags": {
+    "text": "O texto do segredo. Sem ele, o texto é lido da entrada padrão.",
+    "file": "Um arquivo para incluir. Um por segredo.",
+    "ttl": "Por quanto tempo o segredo vive, como 1h ou 24h. Sem ele vale o padrão do servidor.",
+    "lang": "O idioma da página do destinatário, como en ou pt.",
+    "json": "Imprimir o resultado em JSON.",
+    "quiet": "Imprimir só o link.",
+    "server": "O servidor a usar.",
+    "output": "Para onde vai o arquivo: um caminho, um diretório ou - para a saída padrão."
+  },
+  "version": {
+    "title": "Versão",
+    "body": "Imprime a versão da CLI."
+  }
+}

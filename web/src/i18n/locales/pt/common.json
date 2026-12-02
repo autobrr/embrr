@@ -1,0 +1,35 @@
+{
+  "nav": {
+    "label": "Principal",
+    "home": "embrr, compartilhar um novo segredo",
+    "create": "Novo segredo",
+    "howItWorks": "Como funciona",
+    "cli": "CLI",
+    "language": "Idioma",
+    "skip": "Pular para o conteúdo"
+  },
+  "theme": {
+    "system": "do sistema",
+    "light": "claro",
+    "dark": "escuro",
+    "switch": "Tema: {{current}}. Mudar para {{next}}."
+  },
+  "footer": {
+    "tagline": "Criptografado no seu navegador. Apagado depois de uma visualização.",
+    "source": "Código no GitHub"
+  },
+  "actions": {
+    "copy": "Copiar",
+    "dismiss": "Fechar"
+  },
+  "copy": {
+    "copied": "Copiado para a área de transferência",
+    "done": "Copiado",
+    "failed": "Não foi possível copiar. Selecione o texto e copie você mesmo."
+  },
+  "notFound": {
+    "title": "Não há nada aqui",
+    "body": "Esta página não existe. Se você chegou por um link de segredo, confira se ele está completo, incluindo a parte depois do #.",
+    "home": "Compartilhar um segredo"
+  }
+}

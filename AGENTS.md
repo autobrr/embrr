@@ -6,7 +6,7 @@ Guidance for AI coding agents (Claude Code, Codex, Cursor, etc.) working on embr
 
 - Go version is the `go` line in `go.mod`. Build the server with `go build -o bin/embrr-server ./cmd/embrr-server` and the CLI with `go build -o bin/embrr ./cmd/embrr`. Run the server with `./bin/embrr-server --config config.toml`.
 - Tests: `go test ./...` runs everything CI runs. Redis is faked with miniredis, so no Docker is needed. Run a single test with `go test -run TestName ./internal/<pkg>/`. `task test`, `task lint` and `task build` wrap the same commands.
-- Frontend scripts live in `web/package.json` (`dev`, `build`, `lint`, `test`); run them as `pnpm --dir web <script>`. `pnpm --dir web dev` serves on 5173 and proxies `/api` to the Go server on 7478. `build` runs `tsc` and is the frontend's type check.
+- Frontend scripts live in `web/package.json` (`dev`, `build`, `lint`, `test`); run them as `pnpm --dir web <script>`. `pnpm --dir web dev` serves on 5173 and proxies `/api` to the Go server on 7478. `build` runs `tsc` and is the frontend's type check. `test` is Vitest under Node, with the tests in `web/test/`. `task build` builds the web client before the server; `task build:server` alone embeds whatever `web/dist` holds.
 
 ## Architecture
 
@@ -17,6 +17,8 @@ Guidance for AI coding agents (Claude Code, Codex, Cursor, etc.) working on embr
 - `internal/store/` holds the `Store` interface, the `Secret` type and the store errors, with the adapters below it: `memory` (default, one process, gone on restart) and `redis`. A secret is read and deleted in one atomic step in both. A new backend is a new adapter behind the same interface, picked by `storage.type` in `internal/application`, and has to pass the shared suite in `internal/store/storetest`.
 - `internal/http/` is a thin chi/v5 layer. All API routes sit under `/api/v1/` below `http.baseUrl`. `web.go` serves the files of the web build, and the index page for any other path, so a new page in the web client needs no route in Go.
 - `web/dist/` is embedded in the server binary, and its `index.html` is rendered as a Go template once at startup: `{{.BaseUrl}}` in `<base href>`, and `{{.Config}}`, a JSON block the web client reads when it starts. The build points at its own files with relative URLs only, so one build runs under any `http.baseUrl`.
+- The web client is React with TanStack Router, Tailwind CSS 4 and react-i18next. `internal/http/middleware.go` serves it with a CSP of `script-src 'self'; style-src 'self'`: no inline script or style, so a library that injects a `<style>` tag at runtime is out (the toast is our own for that reason). React's `style` prop is fine. Pages read the config from the `embrr-config` block, never from `GET api/v1/config`, and build URLs with `baseUrl()` from `web/src/utils/utils.ts`.
+- Every UI string is a `t()` call. The English files in `web/src/i18n/locales/en/` are the source; a new key goes into all six languages in the same change, and `web/test/locales.test.ts` fails when one lacks a key or a placeholder.
 - Config is koanf in `internal/config/`: defaults, then a TOML file, then `EMBRR__` env vars (`_FILE` reads a value from a file). A new config key needs an env var entry and a row in the README's variable table.
 
 ## Code Style

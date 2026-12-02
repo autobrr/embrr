@@ -1,0 +1,45 @@
+{
+  "checking": "Verificando o link…",
+  "waiting": {
+    "title": "Alguém enviou um segredo para você",
+    "body": "Ele só pode ser aberto uma vez. Ao revelá-lo, ele é apagado do servidor, então esteja pronto para guardá-lo.",
+    "expires": "Expira {{relative}}, em {{date}}.",
+    "notYet": "Nada é gasto até você revelar o segredo. Você pode voltar a este link mais tarde.",
+    "reveal": "Revelar segredo",
+    "revealing": "Descriptografando…"
+  },
+  "gone": {
+    "title": "Este segredo não existe mais",
+    "body": "Ele já foi aberto, expirou ou nunca existiu. O servidor dá a mesma resposta nos três casos, então um link não revela nada.",
+    "next": "Se não foi você quem abriu, outra pessoa pode ter aberto. Avise quem enviou, para que troque o segredo e mande um novo link."
+  },
+  "invalid": {
+    "title": "Este link está incompleto",
+    "body": "A chave depois do # está faltando ou danificada, então o segredo não pode ser encontrado nem descriptografado. Às vezes os links são cortados ao serem copiados ou quebrados em um e-mail.",
+    "next": "Nada foi enviado ao servidor e o segredo continua intacto. Peça o link completo a quem enviou."
+  },
+  "unreachable": {
+    "title": "Não foi possível conectar ao servidor",
+    "check": "O segredo não foi aberto. Verifique sua conexão e tente de novo.",
+    "reveal": "A conexão caiu enquanto o segredo era baixado. Se o servidor já o tinha enviado, ele foi apagado, e este link vai mostrá-lo como inexistente."
+  },
+  "unreadable": {
+    "title": "Não foi possível descriptografar o segredo",
+    "body": "Ele foi baixado e já está apagado do servidor, mas a chave deste link não o abre. O mais provável é que o link tenha sido alterado no caminho.",
+    "next": "Não há como recuperá-lo. Peça a quem enviou que o compartilhe de novo com um novo link."
+  },
+  "revealed": {
+    "title": "Aqui está o seu segredo",
+    "burned": "Ele foi apagado do servidor. Esta página tem a única cópia, que desaparece quando você fechar esta aba.",
+    "text": "Mensagem",
+    "file": "Arquivo",
+    "preview": "Prévia de {{name}}",
+    "download": "Baixar",
+    "open": "Abrir",
+    "keep": "Guarde agora o que precisar. Recarregar ou sair desta página faz você perdê-lo para sempre."
+  },
+  "actions": {
+    "newSecret": "Compartilhar um segredo",
+    "retry": "Tentar de novo"
+  }
+}

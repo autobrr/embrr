@@ -1,0 +1,159 @@
+{
+  "eyebrow": "How it works",
+  "title": "What happens to a secret",
+  "lead": "embrr encrypts a secret in your browser, keeps it on the server as bytes the server cannot read, and deletes it the first time it is read. This page explains what that means in detail, so you can decide whether to trust it.",
+  "flow": {
+    "title": "From your browser to theirs",
+    "key": {
+      "title": "Your browser makes a key",
+      "body": "A random 256-bit key from the browser's cryptographic random number generator. It exists only on this page and, later, in the link."
+    },
+    "encrypt": {
+      "title": "It encrypts the secret",
+      "body": "The text, and the file with its name and type, are packed together and encrypted with AES-256-GCM. Nothing readable leaves your device."
+    },
+    "upload": {
+      "title": "It uploads the encrypted bytes",
+      "body": "The server gets the encrypted bytes, the lifetime you picked and an access token derived from the key. It stores the bytes and a hash of the token, and answers with an id."
+    },
+    "link": {
+      "title": "You get the link",
+      "body": "The link holds the server address, the id and the key. The key comes after the #, a part of the address that browsers never send to a server."
+    },
+    "open": {
+      "title": "The recipient opens it",
+      "body": "Their browser reads the key from the link and asks the server whether the secret is there. When they choose to reveal it, the server hands over the bytes and deletes them in the same step, and their browser decrypts them."
+    }
+  },
+  "server": {
+    "title": "What the server keeps",
+    "stored": "Stored until read or expired",
+    "storedItems": {
+      "blob": "The encrypted secret",
+      "tokenHash": "A SHA-256 hash of the access token",
+      "expiry": "When it expires",
+      "size": "Its size, which hints at the size of the secret"
+    },
+    "never": "Never sent to the server",
+    "neverItems": {
+      "key": "The key",
+      "plaintext": "The text of the secret",
+      "fileName": "The file name",
+      "fileType": "The file type"
+    },
+    "note": "The server does not log request bodies or the access token. Like any web server it sees IP addresses and request times, and a reverse proxy in front of it may log more."
+  },
+  "link": {
+    "title": "Anatomy of a link",
+    "body": "Everything needed to open a secret is in the link. That makes the link itself the secret: whoever has it can open it, once.",
+    "parts": {
+      "server": {
+        "name": "Server",
+        "body": "The address of this server. A link opens on the server that made it."
+      },
+      "id": {
+        "name": "Id",
+        "body": "12 random characters picked by the server. On its own it opens nothing."
+      },
+      "lang": {
+        "name": "Language",
+        "body": "Optional. The language the recipient's page is shown in."
+      },
+      "key": {
+        "name": "Key",
+        "body": "The 256-bit key, after the #. Browsers keep this part to themselves, so the server never receives it."
+      }
+    }
+  },
+  "crypto": {
+    "title": "The cryptography",
+    "body": "embrr uses well-known primitives from the browser's Web Crypto API and nothing of its own. The CLI does the same in Go, and both are tested against the same test vectors.",
+    "rows": {
+      "masterKey": "Key",
+      "derivation": "Key derivation",
+      "encryption": "Encryption",
+      "aad": "Authenticated data",
+      "token": "Access token",
+      "storedToken": "What the server stores",
+      "blob": "Stored format"
+    },
+    "spec": "The exact format, byte by byte, is in"
+  },
+  "once": {
+    "title": "One read, then gone",
+    "read": "Fetching a secret and deleting it are one atomic step on the server. If two people open the same link at the same moment, only one of them gets the secret.",
+    "load": "Opening the link only checks that the secret is there. It is fetched when the recipient presses Reveal, so chat apps and mail scanners that open links to make a preview do not use it up.",
+    "expiry": "A secret nobody reads is deleted when its lifetime ends. On this server a lifetime is between {{min}} and {{max}}."
+  },
+  "token": {
+    "title": "The access token",
+    "body": "The key in the link gives a second value besides the encryption key: the access token. A client sends it with every request for the secret, and the server compares its hash with the one it stored.",
+    "wrong": "Someone with only the id, because they guessed it or because a link lost its # part, therefore cannot burn the secret. The server answers as if it does not exist and leaves it in place."
+  },
+  "limits": {
+    "title": "Limits on this server",
+    "size": "Largest secret",
+    "default": "Default lifetime",
+    "range": "Lifetimes allowed",
+    "note": "Whoever runs this server sets these limits, and also decides where secrets are kept: in memory, where a restart deletes every unread secret, or in Redis."
+  },
+  "caveats": {
+    "title": "What embrr cannot do for you",
+    "link": {
+      "title": "The link is the secret",
+      "body": "Anyone who gets hold of the link can open it. Send it over a channel you trust, and if you can, tell the recipient through another channel to expect it."
+    },
+    "first": {
+      "title": "Whoever opens it first gets it",
+      "body": "If the recipient finds the secret gone and did not open it, assume someone else did, and change the password or key it held."
+    },
+    "operator": {
+      "title": "You trust the server to send honest code",
+      "body": "The page that encrypts your secret comes from this server. A server changed to send different code could read secrets as they are made. Use a server run by you or someone you trust, or the CLI, which you install once."
+    },
+    "memory": {
+      "title": "Unread secrets can be lost",
+      "body": "A server that keeps secrets in memory loses every unread one when it restarts, and their links answer as if they had been opened."
+    },
+    "device": {
+      "title": "Devices see what they show",
+      "body": "Encryption protects the secret in transit and on the server, not on the screens where it is typed and shown. Browser extensions with access to the page can read it."
+    },
+    "metadata": {
+      "title": "Some facts are visible",
+      "body": "The server knows when a secret was made and read, from which IP addresses, and roughly how large it is."
+    }
+  },
+  "faq": {
+    "title": "Questions",
+    "operator": {
+      "q": "Can whoever runs the server read my secret?",
+      "a": "Not from what the server stores: it holds only encrypted bytes and never receives the key. They could change the server to send different code to your browser, which is why it matters who runs it."
+    },
+    "gone": {
+      "q": "The recipient says the secret is gone. What now?",
+      "a": "It was opened, it expired, or the link was mistyped. If nobody you know opened it, treat the secret as exposed: change it, and send the new one with a new link."
+    },
+    "reveal": {
+      "q": "Why is there a Reveal button?",
+      "a": "Many apps open links on their own to show a preview. If the page fetched the secret right away, a preview would burn it before the recipient saw it."
+    },
+    "recover": {
+      "q": "Can a secret be recovered after it was opened?",
+      "a": "No. The server deletes it as it sends it, and the only copy is in the browser tab that opened it."
+    },
+    "delete": {
+      "q": "Can I delete a secret before anyone opens it?",
+      "a": "Open the link yourself. That reads it, which deletes it from the server, and the recipient will find it gone."
+    },
+    "files": {
+      "q": "What files can I send?",
+      "a": "Any type of file, up to this server's size limit. PNG, JPEG, GIF and WebP images are shown on the page, and every file can be downloaded."
+    },
+    "cli": {
+      "q": "Can I use it from a terminal or a script?",
+      "a": "Yes. The embrr command line tool makes and opens the same links and works with this server."
+    }
+  },
+  "cta": "Share a secret"
+}

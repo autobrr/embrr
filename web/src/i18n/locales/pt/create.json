@@ -1,0 +1,65 @@
+{
+  "title": "Compartilhe um segredo, uma única vez",
+  "lead": "Seu navegador o criptografa antes de enviar qualquer coisa. O link abre o segredo uma vez e depois ele é apagado.",
+  "text": {
+    "label": "Segredo",
+    "placeholder": "Uma senha, uma chave de API, uma anotação privada…",
+    "hint": "Texto, um arquivo ou os dois. Ctrl+Enter cria o link.",
+    "size": "{{size}} de {{max}}"
+  },
+  "file": {
+    "choose": "Anexar um arquivo",
+    "orDrop": "ou solte aqui",
+    "drop": "Solte o arquivo para anexá-lo",
+    "limit": "até {{size}}",
+    "remove": "Remover {{name}}"
+  },
+  "lifetime": {
+    "label": "Expira em"
+  },
+  "submit": {
+    "idle": "Criar link",
+    "encrypting": "Criptografando…",
+    "uploading": "Enviando…"
+  },
+  "errors": {
+    "fileTooLarge": "Este arquivo tem {{size}}. Este servidor aceita segredos de até {{max}}.",
+    "tooLarge": "Este segredo é grande demais. Este servidor aceita segredos de até {{max}}.",
+    "oneFile": "Um segredo comporta um único arquivo. Coloque vários arquivos em um zip para enviá-los juntos.",
+    "serverFull": "O servidor está sem espaço para novos segredos no momento. Tente mais tarde ou com um arquivo menor.",
+    "network": "Não foi possível conectar ao servidor. Verifique sua conexão e tente de novo.",
+    "rejected": "O servidor não aceitou o segredo: {{message}}",
+    "server": "O servidor teve um problema (HTTP {{status}}). Tente de novo daqui a pouco.",
+    "encrypt": "Seu navegador não conseguiu criptografar o segredo. Tente de novo ou use outro navegador.",
+    "readFile": "Não foi possível ler o arquivo. Ele pode ter sido movido ou alterado; anexe-o de novo."
+  },
+  "points": {
+    "encrypted": {
+      "title": "Criptografado aqui",
+      "body": "A chave fica no link e nunca chega ao servidor."
+    },
+    "once": {
+      "title": "Abre uma vez",
+      "body": "Ler o segredo o apaga do servidor na mesma etapa."
+    },
+    "expires": {
+      "title": "Expira sozinho",
+      "body": "Segredos não lidos são apagados quando o tempo acaba, no máximo depois de {{max}}."
+    },
+    "more": "Como funciona"
+  },
+  "sealed": {
+    "title": "Seu link está pronto",
+    "lead": "Envie-o para a pessoa que precisa do segredo. Ele abre uma vez e depois o segredo é apagado.",
+    "linkLabel": "Link para compartilhar",
+    "copy": "Copiar link",
+    "copied": "Link copiado",
+    "share": "Compartilhar",
+    "expires": "Expira",
+    "views": "Pode ser aberto",
+    "once": "Uma vez",
+    "onceDetail": "Depois é apagado do servidor",
+    "onlyNow": "Esta é a única vez que o link aparece. A chave não fica guardada em nenhum outro lugar, então copie o link antes de sair desta página.",
+    "another": "Criar outro segredo"
+  }
+}

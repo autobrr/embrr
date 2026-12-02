@@ -1,0 +1,53 @@
+{
+  "eyebrow": "Línea de comandos",
+  "title": "embrr en una terminal",
+  "lead": "El comando embrr cifra y descifra en tu equipo, igual que esta página, y habla con este servidor a través de su API. Los enlaces que crea se abren en un navegador, y los enlaces creados en un navegador se abren con él.",
+  "install": {
+    "title": "Instalación",
+    "release": "Descarga el binario de embrr para tu sistema desde la",
+    "releasesLink": "página de versiones",
+    "go": "O compílalo con Go:"
+  },
+  "server": {
+    "title": "Apúntalo a este servidor",
+    "body": "Indica el servidor con --server o defínelo una vez en el entorno:",
+    "config": "O ponlo en el archivo de configuración:",
+    "order": "--server tiene prioridad sobre EMBRR_SERVER, que tiene prioridad sobre el archivo de configuración. Para abrir un enlace no hace falta configurar el servidor, porque el enlace ya lo indica."
+  },
+  "create": {
+    "title": "Crear un secreto",
+    "body": "embrr create cifra texto, un archivo o ambos, sube el resultado e imprime el enlace. El texto sale de --text o de la entrada estándar.",
+    "examples": {
+      "text": "Texto desde un argumento",
+      "stdin": "Texto desde la entrada estándar, con caducidad de una hora",
+      "file": "Un archivo con una nota",
+      "lang": "Un archivo para un destinatario que lee tu idioma, imprimiendo solo el enlace",
+      "json": "Salida en JSON, para scripts"
+    }
+  },
+  "view": {
+    "title": "Abrir un secreto",
+    "body": "embrr view descarga un secreto, lo que lo borra del servidor, lo descifra e imprime el texto. --output indica adónde va un archivo.",
+    "examples": {
+      "print": "Imprimir el secreto",
+      "output": "Guardar el archivo en un directorio",
+      "stdout": "Escribir el archivo en la salida estándar",
+      "stdin": "Leer el enlace desde la entrada estándar"
+    },
+    "quote": "Pon el enlace entre comillas simples. Las shells tratan # y ? como caracteres especiales, y un enlace sin comillas puede perder su clave."
+  },
+  "flags": {
+    "text": "El texto del secreto. Sin él, el texto se lee de la entrada estándar.",
+    "file": "Un archivo para incluir. Uno por secreto.",
+    "ttl": "Cuánto vive el secreto, como 1h o 24h. Sin él se aplica la duración por defecto del servidor.",
+    "lang": "El idioma de la página del destinatario, como en o pt.",
+    "json": "Imprimir el resultado en JSON.",
+    "quiet": "Imprimir solo el enlace.",
+    "server": "El servidor que se usa.",
+    "output": "Adónde va el archivo: una ruta, un directorio o - para la salida estándar."
+  },
+  "version": {
+    "title": "Versión",
+    "body": "Imprime la versión de la CLI."
+  }
+}

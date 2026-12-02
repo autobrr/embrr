@@ -1,0 +1,45 @@
+{
+  "checking": "Comprobando el enlace…",
+  "waiting": {
+    "title": "Alguien te ha enviado un secreto",
+    "body": "Solo se puede abrir una vez. Al mostrarlo se borra del servidor, así que ten listo dónde guardarlo.",
+    "expires": "Caduca {{relative}}, el {{date}}.",
+    "notYet": "No se gasta nada hasta que lo muestres. Puedes volver a este enlace más tarde.",
+    "reveal": "Mostrar el secreto",
+    "revealing": "Descifrando…"
+  },
+  "gone": {
+    "title": "Este secreto ya no está",
+    "body": "Ya se abrió, caducó o nunca existió. El servidor responde lo mismo en los tres casos, así que un enlace no revela nada.",
+    "next": "Si no lo abriste tú, puede que lo haya hecho otra persona. Avisa a quien te lo envió para que cambie el secreto y te mande un enlace nuevo."
+  },
+  "invalid": {
+    "title": "Este enlace está incompleto",
+    "body": "Falta la clave que va después del # o está dañada, así que el secreto no se puede encontrar ni descifrar. A veces los enlaces se cortan al copiarlos o al partirse en un correo.",
+    "next": "No se envió nada al servidor y el secreto sigue intacto. Pide a quien te lo envió el enlace completo."
+  },
+  "unreachable": {
+    "title": "No se pudo conectar con el servidor",
+    "check": "El secreto no se ha abierto. Comprueba tu conexión e inténtalo de nuevo.",
+    "reveal": "La conexión se cortó mientras se descargaba el secreto. Si el servidor ya lo había enviado, ahora está borrado y este enlace lo mostrará como desaparecido."
+  },
+  "unreadable": {
+    "title": "No se pudo descifrar el secreto",
+    "body": "Se descargó y ya está borrado del servidor, pero la clave de este enlace no lo abre. Lo más probable es que el enlace se alterara por el camino.",
+    "next": "No se puede recuperar. Pide a quien te lo envió que lo comparta de nuevo con otro enlace."
+  },
+  "revealed": {
+    "title": "Aquí está tu secreto",
+    "burned": "Se ha borrado del servidor. Esta página tiene la única copia, y desaparece al cerrar la pestaña.",
+    "text": "Mensaje",
+    "file": "Archivo",
+    "preview": "Vista previa de {{name}}",
+    "download": "Descargar",
+    "open": "Abrir",
+    "keep": "Guarda ahora lo que necesites. Si recargas o sales de esta página, se pierde para siempre."
+  },
+  "actions": {
+    "newSecret": "Compartir un secreto",
+    "retry": "Reintentar"
+  }
+}
