@@ -2,6 +2,8 @@ import { useSyncExternalStore } from "react";
 
 export type ThemeChoice = "system" | "light" | "dark";
 
+const THEME_ORDER: ThemeChoice[] = ["system", "light", "dark"];
+
 // public/theme.js reads the same key before the first paint.
 const STORAGE_KEY = "embrr-theme";
 
@@ -23,10 +25,19 @@ const listeners = new Set<() => void>();
 // Dark is the default whenever the system does not ask for light.
 const isDark = () => choice === "dark" || (choice === "system" && !media.matches);
 
+// refreshThemeColor gives the browser's own chrome the colour of the page. A design names it in
+// --canvas, for each theme it has.
+export const refreshThemeColor = () => {
+  const canvas = getComputedStyle(document.documentElement).getPropertyValue("--canvas").trim();
+
+  if (canvas !== "") {
+    document.querySelector("meta[name=theme-color]")?.setAttribute("content", canvas);
+  }
+};
+
 const apply = () => {
-  const dark = isDark();
-  document.documentElement.classList.toggle("dark", dark);
-  document.querySelector("meta[name=theme-color]")?.setAttribute("content", dark ? "#151210" : "#faf6f2");
+  document.documentElement.classList.toggle("dark", isDark());
+  refreshThemeColor();
 };
 
 media.addEventListener("change", () => {
@@ -36,6 +47,9 @@ media.addEventListener("change", () => {
 });
 
 apply();
+
+// nextTheme is the choice a theme button moves to: system, light, dark, and round again.
+export const nextTheme = (from: ThemeChoice): ThemeChoice => THEME_ORDER[(THEME_ORDER.indexOf(from) + 1) % THEME_ORDER.length];
 
 export const setTheme = (next: ThemeChoice) => {
   choice = next;

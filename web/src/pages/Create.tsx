@@ -1,13 +1,11 @@
-import { useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
+import { useEffect, useRef, useState, type DragEvent, type FocusEvent, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { ArrowRight, CircleAlert, EyeOff, Flame, Lock, Plus, Share2, ShieldCheck, Timer } from "lucide-react";
 
 import { APIClient, APIError } from "@api/client";
 import { currentLanguage } from "@app/i18n";
-import { FileField, LifetimePicker } from "@components/inputs";
-import { CopyButton, Notice, Spinner } from "@components/ui";
+import { useDesign } from "@designs/store";
+import type { ComposePhase } from "@designs/types";
 import {
   DEFAULT_MIME,
   MAX_MIME_SIZE,
@@ -22,18 +20,7 @@ import {
   sanitizeName,
   seal
 } from "@lib/secret";
-import { BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, LINK } from "@utils/styles";
-import {
-  appConfig,
-  classNames,
-  fitName,
-  formatBytes,
-  formatDateTime,
-  formatDuration,
-  formatRelative,
-  serverUrl,
-  utf8Length
-} from "@utils/utils";
+import { appConfig, fitName, focusHeading, formatBytes, serverUrl, utf8Length } from "@utils/utils";
 
 // MAX_ENVELOPE is the largest plaintext the server takes once encrypted.
 const MAX_ENVELOPE = appConfig.maxSecretSize - OVERHEAD;
@@ -48,6 +35,8 @@ const LIFETIMES = Array.from(
 
 interface Sealed {
   link: string;
+  id: string;
+  size: number;
   expiresAt: Date;
 }
 
@@ -62,8 +51,6 @@ export function CreateSecret() {
 
   return <ComposeForm onSealed={setSealed}/>;
 }
-
-type Phase = "idle" | "encrypting" | "uploading";
 
 interface PreparedFile {
   name: string;
@@ -93,10 +80,11 @@ interface ComposeFormProps {
 
 function ComposeForm({ onSealed }: ComposeFormProps) {
   const { t, i18n } = useTranslation("create");
+  const design = useDesign();
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [ttl, setTtl] = useState(appConfig.ttl.default);
-  const [phase, setPhase] = useState<Phase>("idle");
+  const [phase, setPhase] = useState<ComposePhase>("idle");
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const dragDepth = useRef(0);
@@ -190,134 +178,73 @@ function ComposeForm({ onSealed }: ComposeFormProps) {
       setPhase("uploading");
       const stored = await APIClient.secrets.store(blob, token, ttl);
 
-      onSealed({ link: buildLink(serverUrl(), stored.id, key, currentLanguage()), expiresAt: stored.expiresAt });
+      onSealed({
+        link: buildLink(serverUrl(), stored.id, key, currentLanguage()),
+        id: stored.id,
+        size: blob.length,
+        expiresAt: stored.expiresAt,
+      });
     } catch (err) {
       setError(createError(err, t, lang));
       setPhase("idle");
     }
   };
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    create();
-  };
-
   return (
-    <div className="mx-auto max-w-2xl">
-      <div className="mb-8 text-center sm:mb-10">
-        <h1 className="text-balance text-3xl font-semibold tracking-tight text-ink sm:text-4xl">{t("title")}</h1>
-        <p className="mx-auto mt-3 max-w-lg text-pretty text-[15px] leading-relaxed text-ink-2 sm:text-base">{t("lead")}</p>
-      </div>
-
-      <form
-        onSubmit={submit}
-        onDragEnter={dragEnter}
-        onDragLeave={dragLeave}
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={drop}
-        aria-busy={busy}
-        className={classNames(CARD, "space-y-6 p-5 transition sm:p-7", dragging && "border-ember ring-4 ring-ember/15")}
-      >
-        <div>
-          <div className="mb-2 flex items-baseline justify-between gap-3">
-            <label htmlFor="secret-text" className="text-sm font-medium text-ink">{t("text.label")}</label>
-            {size > MAX_ENVELOPE * 0.8 && (
-              <span className={classNames("text-xs tabular-nums", tooLarge ? "text-danger" : "text-ink-3")}>
-                {t("text.size", { size: formatBytes(size, lang), max: formatBytes(MAX_ENVELOPE, lang) })}
-              </span>
-            )}
-          </div>
-          <textarea
-            id="secret-text"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                e.preventDefault();
-                create();
-              }
-            }}
-            readOnly={busy}
-            rows={6}
-            spellCheck={false}
-            autoComplete="off"
-            autoCapitalize="off"
-            autoCorrect="off"
-            dir="auto"
-            placeholder={t("text.placeholder")}
-            aria-describedby="secret-text-hint"
-            className="block min-h-36 w-full resize-y rounded-xl border border-line bg-surface-2 px-4 py-3 font-mono text-sm leading-relaxed text-ink placeholder:font-sans placeholder:text-ink-3 focus:border-ember focus:bg-surface focus:outline-none focus:ring-4 focus:ring-ember/15"
-          />
-          <p id="secret-text-hint" className="mt-2 text-xs text-ink-3">{t("text.hint")}</p>
-        </div>
-
-        <FileField
-          file={file}
-          dragging={dragging}
-          maxBytes={MAX_ENVELOPE}
-          disabled={busy}
-          onPick={pick}
-          onClear={() => {
-            setFile(null);
-            setError(null);
-          }}
-        />
-
-        <LifetimePicker
-          options={LIFETIMES}
-          value={ttl}
-          onChange={setTtl}
-          disabled={busy}
-          format={(s) => formatDuration(s, lang, "short")}
-        />
-
-        {error && (
-          <Notice tone="danger" icon={<CircleAlert className="size-4" aria-hidden="true"/>}>{error}</Notice>
-        )}
-
-        <div>
-          <button type="submit" disabled={empty || busy} className={classNames(BUTTON_PRIMARY, "w-full py-3.5 text-[15px]")}>
-            {busy ? <Spinner/> : <Lock className="size-4" aria-hidden="true"/>}
-            {phase === "encrypting" ? t("submit.encrypting") : phase === "uploading" ? t("submit.uploading") : t("submit.idle")}
-          </button>
-          {phase === "uploading" && (
-            <div className="mt-3 h-1 overflow-hidden rounded-full bg-surface-2" aria-hidden="true">
-              <div className="animate-progress h-full w-2/5 rounded-full bg-ember-strong"/>
-            </div>
-          )}
-        </div>
-      </form>
-
-      <ul className="mt-8 grid gap-4 text-sm text-ink-2 sm:grid-cols-3">
-        <Point icon={<ShieldCheck className="size-4" aria-hidden="true"/>} title={t("points.encrypted.title")} body={t("points.encrypted.body")}/>
-        <Point icon={<EyeOff className="size-4" aria-hidden="true"/>} title={t("points.once.title")} body={t("points.once.body")}/>
-        <Point icon={<Timer className="size-4" aria-hidden="true"/>} title={t("points.expires.title")} body={t("points.expires.body", { max: formatDuration(appConfig.ttl.max, lang) })}/>
-      </ul>
-      <p className="mt-6 text-center text-sm">
-        <Link to="/how-it-works" className={classNames(LINK, "inline-flex items-center gap-1")}>
-          {t("points.more")}
-          <ArrowRight className="size-3.5 rtl:-scale-x-100" aria-hidden="true"/>
-        </Link>
-      </p>
-    </div>
+    <design.Compose
+      textProps={{
+        value: text,
+        onChange: (e) => setText(e.target.value),
+        onKeyDown: (e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            create();
+          }
+        },
+        readOnly: busy,
+        spellCheck: false,
+        autoComplete: "off",
+        autoCapitalize: "off",
+        autoCorrect: "off",
+        dir: "auto",
+      }}
+      fileProps={{
+        type: "file",
+        disabled: busy,
+        onChange: (e) => {
+          const picked = e.target.files?.[0];
+          if (picked) {
+            pick(picked);
+          }
+          // Emptied so that picking the same file again after removing it is a change.
+          e.target.value = "";
+        },
+      }}
+      dropProps={{ onDragEnter: dragEnter, onDragLeave: dragLeave, onDragOver: (e) => e.preventDefault(), onDrop: drop }}
+      dragging={dragging}
+      text={text}
+      file={file}
+      onClearFile={() => {
+        setFile(null);
+        setError(null);
+      }}
+      lifetimes={LIFETIMES}
+      ttl={ttl}
+      onTtl={setTtl}
+      phase={phase}
+      busy={busy}
+      empty={empty}
+      size={size}
+      maxSize={MAX_ENVELOPE}
+      tooLarge={tooLarge}
+      error={error}
+      onSubmit={(e) => {
+        e.preventDefault();
+        create();
+      }}
+    />
   );
 }
-
-interface PointProps {
-  icon: ReactNode;
-  title: string;
-  body: string;
-}
-
-const Point = ({ icon, title, body }: PointProps) => (
-  <li className="flex gap-3 sm:flex-col sm:gap-2">
-    <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-ember-soft text-ember">{icon}</span>
-    <span>
-      <span className="block font-medium text-ink">{title}</span>
-      <span className="text-ink-3">{body}</span>
-    </span>
-  </li>
-);
 
 const createError = (err: unknown, t: TFunction<"create">, lang: string): string => {
   if (err instanceof APIError) {
@@ -346,21 +273,18 @@ const createError = (err: unknown, t: TFunction<"create">, lang: string): string
   return t("errors.encrypt");
 };
 
+const selectAll = (e: FocusEvent<HTMLInputElement> | MouseEvent<HTMLInputElement>) => e.currentTarget.select();
+
 interface SealedLinkProps {
   sealed: Sealed;
   onReset: () => void;
 }
 
 function SealedLink({ sealed, onReset }: SealedLinkProps) {
-  const { t, i18n } = useTranslation("create");
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  const lang = i18n.language;
-  const canShare = typeof navigator.share === "function";
+  const design = useDesign();
 
   // A screen reader lands on the result, not on the button that is gone.
-  useEffect(() => {
-    headingRef.current?.focus();
-  }, []);
+  useEffect(focusHeading, []);
 
   const share = async () => {
     try {
@@ -371,74 +295,15 @@ function SealedLink({ sealed, onReset }: SealedLinkProps) {
   };
 
   return (
-    <div className="mx-auto max-w-2xl">
-      <div className={classNames(CARD, "p-5 sm:p-8")}>
-        <div className="flex items-start gap-4">
-          <div className="animate-ember-glow flex size-12 shrink-0 items-center justify-center rounded-2xl bg-ember-soft text-ember">
-            <Flame className="size-6" aria-hidden="true"/>
-          </div>
-          <div className="min-w-0">
-            <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-ink focus:outline-none">{t("sealed.title")}</h1>
-            <p className="mt-1.5 text-pretty text-[15px] leading-relaxed text-ink-2">{t("sealed.lead")}</p>
-          </div>
-        </div>
-
-        <div className="mt-7">
-          <label htmlFor="share-link" className="mb-2 block text-sm font-medium text-ink">{t("sealed.linkLabel")}</label>
-          <input
-            id="share-link"
-            readOnly
-            value={sealed.link}
-            dir="ltr"
-            onFocus={(e) => e.currentTarget.select()}
-            onClick={(e) => e.currentTarget.select()}
-            className="block w-full truncate rounded-xl border border-line bg-surface-2 px-4 py-3 font-mono text-sm text-ink focus:border-ember focus:outline-none focus:ring-4 focus:ring-ember/15"
-          />
-          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-            <CopyButton
-              text={sealed.link}
-              label={t("sealed.copy")}
-              copiedMessage={t("sealed.copied")}
-              variant="primary"
-              className="sm:flex-1"
-            />
-            {canShare && (
-              <button type="button" onClick={share} className={classNames(BUTTON_SECONDARY, "sm:w-auto")}>
-                <Share2 className="size-4" aria-hidden="true"/>
-                {t("sealed.share")}
-              </button>
-            )}
-          </div>
-        </div>
-
-        <dl className="mt-7 grid gap-4 border-t border-line pt-6 text-sm sm:grid-cols-2">
-          <div>
-            <dt className="text-ink-3">{t("sealed.expires")}</dt>
-            <dd className="mt-1 font-medium text-ink">
-              {formatRelative(sealed.expiresAt, lang)}
-              <span className="block text-xs font-normal text-ink-3">{formatDateTime(sealed.expiresAt, lang)}</span>
-            </dd>
-          </div>
-          <div>
-            <dt className="text-ink-3">{t("sealed.views")}</dt>
-            <dd className="mt-1 font-medium text-ink">
-              {t("sealed.once")}
-              <span className="block text-xs font-normal text-ink-3">{t("sealed.onceDetail")}</span>
-            </dd>
-          </div>
-        </dl>
-
-        <Notice tone="warning" className="mt-6" icon={<CircleAlert className="size-4 text-ember" aria-hidden="true"/>}>
-          {t("sealed.onlyNow")}
-        </Notice>
-      </div>
-
-      <div className="mt-6 flex justify-center">
-        <button type="button" onClick={onReset} className={BUTTON_GHOST}>
-          <Plus className="size-4" aria-hidden="true"/>
-          {t("sealed.another")}
-        </button>
-      </div>
-    </div>
+    <design.Sealed
+      link={sealed.link}
+      id={sealed.id}
+      size={sealed.size}
+      expiresAt={sealed.expiresAt}
+      linkProps={{ readOnly: true, value: sealed.link, dir: "ltr", onFocus: selectAll, onClick: selectAll }}
+      canShare={typeof navigator.share === "function"}
+      onShare={share}
+      onReset={onReset}
+    />
   );
 }

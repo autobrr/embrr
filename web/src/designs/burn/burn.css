@@ -1,0 +1,43 @@
+/* burn: placeholder tokens, copied from ember. */
+
+:root[data-design="burn"] {
+  color-scheme: light;
+
+  --canvas: #faf6f2;
+  --surface: #ffffff;
+  --surface-2: #f4eee8;
+  --line: #e9dfd6;
+  --line-strong: #d5c6b9;
+  --ink: #1f1814;
+  --ink-2: #5b4d44;
+  --ink-3: #85766b;
+  --accent: #c2410c;
+  --accent-strong: #c2410c;
+  --accent-ink: #ffffff;
+  --accent-soft: #fdede2;
+  --danger: #b42318;
+  --danger-soft: #fdeceb;
+  --ok: #23774a;
+  --ok-soft: #e6f4ec;
+}
+
+:root[data-design="burn"].dark {
+  color-scheme: dark;
+
+  --canvas: #151210;
+  --surface: #1c1816;
+  --surface-2: #241f1c;
+  --line: #312a25;
+  --line-strong: #463c35;
+  --ink: #f4ede7;
+  --ink-2: #bcafa5;
+  --ink-3: #8b7d72;
+  --accent: #ff8f45;
+  --accent-strong: #fb7a26;
+  --accent-ink: #1c0d03;
+  --accent-soft: rgb(251 122 38 / 0.12);
+  --danger: #ff8a7a;
+  --danger-soft: rgb(255 110 90 / 0.10);
+  --ok: #7fd3a3;
+  --ok-soft: rgb(110 210 150 / 0.10);
+}

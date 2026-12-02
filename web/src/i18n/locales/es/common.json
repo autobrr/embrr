@@ -27,6 +27,9 @@
     "done": "Copiado",
     "failed": "No se pudo copiar. Selecciona el texto y cópialo a mano."
   },
+  "design": {
+    "label": "Diseño"
+  },
   "notFound": {
     "title": "Aquí no hay nada",
     "body": "Esta página no existe. Si llegaste desde el enlace a un secreto, comprueba que lo tienes completo, incluida la parte que va después del #.",

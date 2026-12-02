@@ -1,20 +1,21 @@
-import { Link, Outlet } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, Languages, Monitor, Moon, Sun } from "lucide-react";
 
 import { LANGUAGES, currentLanguage, pickLanguage, type LanguageCode } from "@app/i18n";
-import { Wordmark } from "@components/logo";
-import { Toaster } from "@components/ui";
-import { ICON_BUTTON } from "@utils/styles";
-import { setTheme, useTheme, type ThemeChoice } from "@utils/theme";
+import { NAV, REPO_URL } from "@content/site";
+import type { LayoutProps } from "@designs/types";
+import { nextTheme, setTheme, useTheme } from "@utils/theme";
 import { appConfig } from "@utils/utils";
 
-const REPO_URL = "https://github.com/autobrr/embrr";
+import { Wordmark } from "./logo";
+import { ICON_BUTTON } from "./styles";
+import { Toaster } from "./ui";
 
 const NAV_LINK =
   "rounded-lg px-3 py-2 text-sm font-medium text-ink-2 transition hover:bg-surface-2 hover:text-ink cursor-pointer data-[status=active]:text-ink data-[status=active]:bg-surface-2";
 
-export function Layout() {
+export function Layout({ children }: LayoutProps) {
   const { t } = useTranslation();
 
   return (
@@ -27,9 +28,9 @@ export function Layout() {
           <Wordmark/>
         </Link>
         <nav aria-label={t("nav.label")} className="order-last -mx-3 flex w-full gap-1 overflow-x-auto sm:order-none sm:mx-0 sm:ms-4 sm:w-auto">
-          <Link to="/" className={NAV_LINK} activeOptions={{ exact: true }}>{t("nav.create")}</Link>
-          <Link to="/how-it-works" className={NAV_LINK}>{t("nav.howItWorks")}</Link>
-          <Link to="/cli" className={NAV_LINK}>{t("nav.cli")}</Link>
+          {NAV.map((item) => (
+            <Link key={item.to} to={item.to} className={NAV_LINK} activeOptions={{ exact: item.exact }}>{t(item.label)}</Link>
+          ))}
         </nav>
         <div className="ms-auto flex items-center gap-1">
           <LanguageSelect/>
@@ -38,7 +39,7 @@ export function Layout() {
       </header>
 
       <main id="main" className="flex-1 px-4 pt-6 pb-16 sm:px-6 sm:pt-10">
-        <Outlet/>
+        {children}
       </main>
 
       <footer className="mx-auto w-full max-w-5xl px-4 pb-8 sm:px-6">
@@ -80,14 +81,12 @@ function LanguageSelect() {
   );
 }
 
-const THEME_ORDER: ThemeChoice[] = ["system", "light", "dark"];
-
 const THEME_ICONS = { system: Monitor, light: Sun, dark: Moon } as const;
 
 function ThemeToggle() {
   const { t } = useTranslation();
   const theme = useTheme();
-  const next = THEME_ORDER[(THEME_ORDER.indexOf(theme) + 1) % THEME_ORDER.length];
+  const next = nextTheme(theme);
   const Icon = THEME_ICONS[theme];
   const label = t("theme.switch", { current: t(`theme.${theme}`), next: t(`theme.${next}`) });
 

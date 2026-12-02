@@ -2,9 +2,10 @@ import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { Compass, Plus } from "lucide-react";
 
-import { StatePanel } from "@components/ui";
-import { BUTTON_SECONDARY, CARD } from "@utils/styles";
 import { classNames } from "@utils/utils";
+
+import { BUTTON_SECONDARY, CARD } from "./styles";
+import { StatePanel } from "./ui";
 
 export function NotFound() {
   const { t } = useTranslation();

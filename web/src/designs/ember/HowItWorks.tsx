@@ -3,32 +3,12 @@ import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { Check, ChevronDown, X } from "lucide-react";
 
-import { CARD, LINK } from "@utils/styles";
-import { appConfig, classNames, formatBytes, formatDuration, serverUrl } from "@utils/utils";
-import { OVERHEAD } from "@lib/secret";
 import { currentLanguage } from "@app/i18n";
+import { CAVEATS, CRYPTO_ROWS, FAQ, LINK_PARTS, NEVER, PROTOCOL_URL, SAMPLE_ID, SAMPLE_KEY, STEPS, STORED } from "@content/about";
+import { OVERHEAD } from "@lib/secret";
+import { appConfig, classNames, formatBytes, formatDuration, serverUrl } from "@utils/utils";
 
-const PROTOCOL_URL = "https://github.com/autobrr/embrr/blob/main/docs/protocol.md";
-
-const STEPS = ["key", "encrypt", "upload", "link", "open"] as const;
-const STORED = ["blob", "tokenHash", "expiry", "size"] as const;
-const NEVER = ["key", "plaintext", "fileName", "fileType"] as const;
-const LINK_PARTS = ["server", "id", "lang", "key"] as const;
-const CAVEATS = ["link", "first", "operator", "memory", "device", "metadata"] as const;
-const FAQ = ["operator", "gone", "reveal", "recover", "delete", "files", "cli"] as const;
-
-const SAMPLE_ID = "Kx7mP2nQa81Z";
-const SAMPLE_KEY = "iZcjqbPIBnrWwHHkv_KDWeDcUr9hi3A0oMaVbgCVLrg";
-
-const CRYPTO_ROWS = [
-  { key: "masterKey", value: "256-bit random, crypto.getRandomValues" },
-  { key: "derivation", value: "HKDF-SHA-256, empty salt" },
-  { key: "encryption", value: "AES-256-GCM, 96-bit nonce, 128-bit tag" },
-  { key: "aad", value: "version byte 0x01" },
-  { key: "token", value: "HKDF info \"embrr/v1/access\"" },
-  { key: "storedToken", value: "SHA-256(token)" },
-  { key: "blob", value: "version ‖ nonce ‖ ciphertext ‖ tag" },
-] as const;
+import { CARD, LINK } from "./styles";
 
 export function HowItWorks() {
   const { t, i18n } = useTranslation("about");
@@ -38,8 +18,8 @@ export function HowItWorks() {
   return (
     <article className="mx-auto max-w-3xl">
       <header className="mb-12">
-        <p className="text-sm font-medium text-ember">{t("eyebrow")}</p>
-        <h1 className="mt-2 text-balance text-3xl font-semibold tracking-tight text-ink sm:text-4xl">{t("title")}</h1>
+        <p className="text-sm font-medium text-accent">{t("eyebrow")}</p>
+        <h1 tabIndex={-1} className="mt-2 text-balance text-3xl font-semibold tracking-tight text-ink focus:outline-none sm:text-4xl">{t("title")}</h1>
         <p className="mt-4 max-w-2xl text-pretty text-base leading-relaxed text-ink-2 sm:text-lg">{t("lead")}</p>
       </header>
 
@@ -47,7 +27,7 @@ export function HowItWorks() {
         <ol className="space-y-5">
           {STEPS.map((step, i) => (
             <li key={step} className="flex gap-4">
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-ember-soft font-mono text-xs font-semibold text-ember">{i + 1}</span>
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent-soft font-mono text-xs font-semibold text-accent">{i + 1}</span>
               <div>
                 <h3 className="font-medium text-ink">{t(`flow.${step}.title`)}</h3>
                 <p className="mt-1 text-ink-2">{t(`flow.${step}.body`)}</p>
@@ -75,7 +55,7 @@ export function HowItWorks() {
             <ul className="space-y-2.5">
               {NEVER.map((item) => (
                 <li key={item} className="flex gap-2.5 text-sm text-ink-2">
-                  <X className="mt-0.5 size-4 shrink-0 text-ember" aria-hidden="true"/>
+                  <X className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true"/>
                   {t(`server.neverItems.${item}`)}
                 </li>
               ))}
@@ -94,14 +74,14 @@ export function HowItWorks() {
             <span className="rounded bg-surface px-1 text-ink ring-1 ring-line-strong">{SAMPLE_ID}</span>
             <span className="text-ink-3">?lng=</span>
             <span className="text-ink-2">{currentLanguage()}</span>
-            <span className="text-ember">#</span>
-            <span className="rounded bg-ember-soft px-1 text-ember">{SAMPLE_KEY}</span>
+            <span className="text-accent">#</span>
+            <span className="rounded bg-accent-soft px-1 text-accent">{SAMPLE_KEY}</span>
           </span>
         </div>
         <dl className="mt-5 grid gap-4 sm:grid-cols-2">
           {LINK_PARTS.map((part) => (
             <div key={part}>
-              <dt className={classNames("text-sm font-medium", part === "key" ? "text-ember" : "text-ink")}>{t(`link.parts.${part}.name`)}</dt>
+              <dt className={classNames("text-sm font-medium", part === "key" ? "text-accent" : "text-ink")}>{t(`link.parts.${part}.name`)}</dt>
               <dd className="mt-1 text-sm text-ink-2">{t(`link.parts.${part}.body`)}</dd>
             </div>
           ))}
@@ -151,7 +131,7 @@ export function HowItWorks() {
       <Section title={t("caveats.title")}>
         <ul className="space-y-4">
           {CAVEATS.map((item) => (
-            <li key={item} className="border-s-2 border-ember/50 ps-4">
+            <li key={item} className="border-s-2 border-accent/50 ps-4">
               <h3 className="font-medium text-ink">{t(`caveats.${item}.title`)}</h3>
               <p className="mt-1 text-ink-2">{t(`caveats.${item}.body`)}</p>
             </li>

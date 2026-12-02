@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" dir="ltr">
+<html lang="en" dir="ltr" data-design="ember">
 <head>
   <meta charset="UTF-8"/>
   <base href="{{.BaseUrl}}">
@@ -10,7 +10,7 @@
   <link rel="icon" type="image/svg+xml" href="./favicon.svg"/>
   <title>embrr</title>
   <script id="embrr-config" type="application/json">{{.Config}}</script>
-  <!-- Sets the theme before the first paint. It is a file because the CSP allows no inline script. -->
+  <!-- Sets the theme and the design before the first paint. It is a file because the CSP allows no inline script. -->
   <script src="./theme.js" vite-ignore></script>
 </head>
 <body>

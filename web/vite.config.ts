@@ -67,7 +67,8 @@ export default ({ command, mode }: ConfigEnv) => {
       alias: [
         { find: "@app", replacement: src("") },
         { find: "@api", replacement: src("api") },
-        { find: "@components", replacement: src("components") },
+        { find: "@content", replacement: src("content") },
+        { find: "@designs", replacement: src("designs") },
         { find: "@hooks", replacement: src("hooks") },
         { find: "@lib", replacement: src("lib") },
         { find: "@pages", replacement: src("pages") },

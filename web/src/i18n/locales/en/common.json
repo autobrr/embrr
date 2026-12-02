@@ -27,6 +27,9 @@
     "done": "Copied",
     "failed": "Could not copy. Select the text and copy it yourself."
   },
+  "design": {
+    "label": "Design"
+  },
   "notFound": {
     "title": "Nothing here",
     "body": "This page does not exist. If you followed a link to a secret, check that you have all of it, including the part after the #.",

@@ -1,11 +1,12 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, CircleAlert, Copy, LoaderCircle, X } from "lucide-react";
 
-import { copyText } from "@utils/clipboard";
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, ICON_BUTTON } from "@utils/styles";
-import { dismissToast, toast, useToasts } from "@utils/toast";
+import { useCopy } from "@hooks/useCopy";
+import { dismissToast, useToasts } from "@utils/toast";
 import { classNames } from "@utils/utils";
+
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, ICON_BUTTON } from "./styles";
 
 export const Toaster = () => {
   const toasts = useToasts();
@@ -54,17 +55,7 @@ interface CopyButtonProps {
 
 export function CopyButton({ text, label, copiedMessage, variant = "secondary", className }: CopyButtonProps) {
   const { t } = useTranslation();
-  const [copied, setCopied] = useState(false);
-
-  const copy = async () => {
-    if (await copyText(text)) {
-      setCopied(true);
-      toast(copiedMessage ?? t("copy.copied"));
-      setTimeout(() => setCopied(false), 1800);
-    } else {
-      toast(t("copy.failed"), "error");
-    }
-  };
+  const { copied, copy } = useCopy(text, copiedMessage);
 
   const Icon = copied ? Check : Copy;
   const text_ = label ?? t("actions.copy");
@@ -111,7 +102,7 @@ export const Notice = ({ tone = "info", icon, children, className }: NoticeProps
     className={classNames(
       "flex gap-3 rounded-xl px-4 py-3 text-sm leading-relaxed",
       tone === "danger" && "bg-danger-soft text-danger",
-      tone === "warning" && "bg-ember-soft text-ink",
+      tone === "warning" && "bg-accent-soft text-ink",
       tone === "info" && "bg-surface-2 text-ink-2",
       className
     )}
@@ -136,7 +127,7 @@ export const StatePanel = ({ icon, title, children, actions, tone = "ember" }: S
     <div
       className={classNames(
         "mb-5 flex size-14 items-center justify-center rounded-2xl",
-        tone === "ember" && "bg-ember-soft text-ember",
+        tone === "ember" && "bg-accent-soft text-accent",
         tone === "muted" && "bg-surface-2 text-ink-3",
         tone === "danger" && "bg-danger-soft text-danger"
       )}

@@ -29,6 +29,12 @@ const readAppConfig = (): AppConfig => {
 
 export const appConfig = readAppConfig();
 
+// focusHeading takes the focus to the heading of the screen now shown, so a screen reader announces
+// it. Every design puts its screens in <main id="main"> under one <h1 tabIndex={-1}>.
+export const focusHeading = () => {
+  document.querySelector<HTMLElement>("#main h1")?.focus();
+};
+
 export function classNames(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(" ");
 }

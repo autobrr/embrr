@@ -1,4 +1,4 @@
-import { useId, useRef } from "react";
+import { useId, type InputHTMLAttributes } from "react";
 import { useTranslation } from "react-i18next";
 import { File as FileIcon, FileArchive, FileImage, FileText, Paperclip, Upload, X } from "lucide-react";
 
@@ -22,26 +22,25 @@ const fileIcon = (type: string) => {
 
 interface FileFieldProps {
   file: File | null;
+  fileProps: InputHTMLAttributes<HTMLInputElement>;
   dragging: boolean;
   maxBytes: number;
   disabled?: boolean;
-  onPick: (file: File) => void;
   onClear: () => void;
 }
 
 // FileField picks the one file of a secret. The form around it takes a drop anywhere, and tells it
 // through dragging so the whole card can light up.
-export function FileField({ file, dragging, maxBytes, disabled, onPick, onClear }: FileFieldProps) {
+export function FileField({ file, fileProps, dragging, maxBytes, disabled, onClear }: FileFieldProps) {
   const { t, i18n } = useTranslation("create");
   const inputId = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
 
   if (file) {
     const Icon = fileIcon(file.type);
 
     return (
       <div className="flex items-center gap-3 rounded-xl border border-line bg-surface-2 p-3">
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-ember-soft text-ember">
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
           <Icon className="size-5" aria-hidden="true"/>
         </div>
         <div className="min-w-0 flex-1">
@@ -50,12 +49,7 @@ export function FileField({ file, dragging, maxBytes, disabled, onPick, onClear 
         </div>
         <button
           type="button"
-          onClick={() => {
-            onClear();
-            if (inputRef.current) {
-              inputRef.current.value = "";
-            }
-          }}
+          onClick={onClear}
           disabled={disabled}
           className="inline-flex size-9 items-center justify-center rounded-lg text-ink-3 transition hover:bg-surface hover:text-ink cursor-pointer disabled:cursor-not-allowed"
         >
@@ -68,30 +62,17 @@ export function FileField({ file, dragging, maxBytes, disabled, onPick, onClear 
 
   return (
     <div>
-      <input
-        ref={inputRef}
-        id={inputId}
-        type="file"
-        className="peer sr-only"
-        disabled={disabled}
-        onChange={(e) => {
-          const picked = e.target.files?.[0];
-          if (picked) {
-            onPick(picked);
-          }
-          e.target.value = "";
-        }}
-      />
+      <input {...fileProps} id={inputId} className="peer sr-only"/>
       <label
         htmlFor={inputId}
         className={classNames(
-          "flex items-center gap-3 rounded-xl border border-dashed px-4 py-3.5 text-sm transition peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ember",
-          dragging ? "border-ember bg-ember-soft text-ink" : "border-line-strong text-ink-2 hover:border-ink-3 hover:bg-surface-2",
+          "flex items-center gap-3 rounded-xl border border-dashed px-4 py-3.5 text-sm transition peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent",
+          dragging ? "border-accent bg-accent-soft text-ink" : "border-line-strong text-ink-2 hover:border-ink-3 hover:bg-surface-2",
           disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"
         )}
       >
         {dragging
-          ? <Upload className="size-4 shrink-0 text-ember" aria-hidden="true"/>
+          ? <Upload className="size-4 shrink-0 text-accent" aria-hidden="true"/>
           : <Paperclip className="size-4 shrink-0 text-ink-3" aria-hidden="true"/>}
         <span className="flex-1">
           {dragging ? t("file.drop") : (
@@ -134,7 +115,7 @@ export function LifetimePicker({ options, value, onChange, disabled, format }: L
               onChange={() => onChange(seconds)}
               className="peer sr-only"
             />
-            <span className="flex h-9 items-center justify-center rounded-lg px-2 text-sm whitespace-nowrap text-ink-2 transition peer-checked:bg-surface peer-checked:font-semibold peer-checked:text-ink peer-checked:shadow-sm peer-checked:ring-1 peer-checked:ring-line-strong peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-ember hover:text-ink">
+            <span className="flex h-9 items-center justify-center rounded-lg px-2 text-sm whitespace-nowrap text-ink-2 transition peer-checked:bg-surface peer-checked:font-semibold peer-checked:text-ink peer-checked:shadow-sm peer-checked:ring-1 peer-checked:ring-line-strong peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-accent hover:text-ink">
               {format(seconds)}
             </span>
           </label>
