@@ -23,39 +23,40 @@ const (
 )
 
 // The scripts compare the token hash over all 32 bytes without stopping at the first difference, as
-// crypto/subtle does. The comparison has to run inside Redis for the read and the delete to be one
-// step, and it avoids the bit library, which not every Lua that speaks the Redis protocol has.
+// crypto/subtle does, and do the same work for a missing key. The comparison has to run inside Redis
+// for the read and the delete to be one step, and it avoids the bit library, which not every Lua
+// that speaks the Redis protocol has.
 const compareHashLua = `
-local function matches(value, hash)
-	if #value < 40 or #hash ~= 32 then
-		return false
-	end
+local function matches(header, hash)
 	local diff = 0
 	for i = 1, 32 do
-		if string.byte(value, i) ~= string.byte(hash, i) then
+		if string.byte(header, i) ~= string.byte(hash, i) then
 			diff = 1
 		end
 	end
-	return diff == 0
+	return diff == 0 and #header == 40 and #hash == 32
 end
 `
 
 // peekScript returns the header of the value when the token matches. It reads only the header, so
 // a large blob does not cross the wire.
 var peekScript = redis.NewScript(compareHashLua + `
-local value = redis.call("GETRANGE", KEYS[1], 0, 39)
-if not matches(value, ARGV[1]) then
+local header = redis.call("GETRANGE", KEYS[1], 0, 39)
+if not matches(header, ARGV[1]) then
 	return false
 end
-return value
+return header
 `)
 
-// takeScript returns the value and deletes it when the token matches. A wrong token leaves it.
+// takeScript returns the value and deletes it when the token matches. It compares on the header
+// first, so a wrong token costs what a missing key costs and never reads the blob. A wrong token
+// leaves the value.
 var takeScript = redis.NewScript(compareHashLua + `
-local value = redis.call("GET", KEYS[1])
-if not value or not matches(value, ARGV[1]) then
+local header = redis.call("GETRANGE", KEYS[1], 0, 39)
+if not matches(header, ARGV[1]) then
 	return false
 end
+local value = redis.call("GET", KEYS[1])
 redis.call("DEL", KEYS[1])
 return value
 `)
