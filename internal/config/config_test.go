@@ -2,6 +2,7 @@ package config
 
 import (
 	"maps"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -38,6 +39,8 @@ func TestNew_File(t *testing.T) {
 host = "0.0.0.0"
 port = 8080
 baseUrl = "embrr"
+shutdownDelay = "5s"
+shutdownTimeout = "2m"
 
 [logs]
 level = "debug"
@@ -63,7 +66,14 @@ maxTTL = "48h"
 	require.NoError(t, err)
 
 	assert.Equal(t, &Config{
-		Http: Http{Host: "0.0.0.0", Port: 8080, BaseURL: "/embrr/"},
+		Http: Http{
+			Host:            "0.0.0.0",
+			Port:            8080,
+			BaseURL:         "/embrr/",
+			TrustedProxies:  DefaultConfig().Http.TrustedProxies,
+			ShutdownDelay:   5 * time.Second,
+			ShutdownTimeout: 2 * time.Minute,
+		},
 		Logs: Logs{Level: "debug", Path: filepath.Join(filepath.Dir(path), "logs"), MaxSize: 50, MaxBackups: 3},
 		Storage: Storage{
 			Type:   StorageTypeRedis,
@@ -101,6 +111,9 @@ func TestNew_Env(t *testing.T) {
 	t.Setenv("EMBRR__LIMITS_MAX_SECRET_SIZE", "1MiB")
 	t.Setenv("EMBRR__LIMITS_DEFAULT_TTL", "30m")
 	t.Setenv("EMBRR__STORAGE_MEMORY_MAX_SIZE", "2048")
+	t.Setenv("EMBRR__HTTP_TRUSTED_PROXIES", "10.0.0.1, 192.168.0.0/16")
+	t.Setenv("EMBRR__HTTP_SHUTDOWN_DELAY", "10s")
+	t.Setenv("EMBRR__HTTP_SHUTDOWN_TIMEOUT", "1m")
 
 	cfg, err := New(path)
 	require.NoError(t, err)
@@ -112,6 +125,9 @@ func TestNew_Env(t *testing.T) {
 	assert.EqualValues(t, 1<<20, cfg.Limits.MaxSecretSize)
 	assert.Equal(t, 30*time.Minute, cfg.Limits.DefaultTTL)
 	assert.EqualValues(t, 2048, cfg.Storage.Memory.MaxSize)
+	assert.Equal(t, []string{"10.0.0.1", " 192.168.0.0/16"}, cfg.Http.TrustedProxies, "a list replaces the default")
+	assert.Equal(t, 10*time.Second, cfg.Http.ShutdownDelay)
+	assert.Equal(t, time.Minute, cfg.Http.ShutdownTimeout)
 }
 
 func TestNew_Invalid(t *testing.T) {
@@ -131,6 +147,12 @@ func TestNew_Invalid(t *testing.T) {
 		{name: "bad_base_url", content: "[http]\nbaseUrl = \"/a b/\"\n"},
 		{name: "dotdot_base_url", content: "[http]\nbaseUrl = \"/../\"\n"},
 		{name: "bad_port", content: "[http]\nport = 0\n"},
+		{name: "bad_trusted_proxy", content: "[http]\ntrustedProxies = [\"proxy.local\"]\n"},
+		{name: "trust_everyone", content: "[http]\ntrustedProxies = [\"0.0.0.0/0\"]\n"},
+		{name: "negative_shutdown_delay", content: "[http]\nshutdownDelay = \"-1s\"\n"},
+		{name: "short_shutdown_timeout", content: "[http]\nshutdownTimeout = \"500ms\"\n"},
+		{name: "zero_shutdown_timeout", content: "[http]\nshutdownTimeout = \"0s\"\n"},
+		{name: "bad_shutdown_timeout", content: "[http]\nshutdownTimeout = \"soon\"\n"},
 		{name: "bad_toml", content: "[http\n"},
 	}
 	for _, tt := range tests {
@@ -165,6 +187,74 @@ func Test_normalizeBaseURL(t *testing.T) {
 		got, err := normalizeBaseURL(tt.in)
 		require.NoError(t, err)
 		assert.Equalf(t, tt.want, got, "normalizeBaseURL(%q)", tt.in)
+	}
+}
+
+func TestNew_TrustedProxies(t *testing.T) {
+	t.Run("default", func(t *testing.T) {
+		cfg, err := New("")
+		require.NoError(t, err)
+
+		prefixes, err := cfg.Http.ParseTrustedProxies()
+		require.NoError(t, err)
+
+		trusted := func(addr string) bool {
+			return slices.ContainsFunc(prefixes, func(p netip.Prefix) bool { return p.Contains(netip.MustParseAddr(addr)) })
+		}
+
+		for _, addr := range []string{"127.0.0.1", "::1", "10.1.2.3", "172.18.0.2", "192.168.1.10", "fd7a:115c:a1e0::1"} {
+			assert.Truef(t, trusted(addr), "%s is trusted", addr)
+		}
+
+		for _, addr := range []string{"203.0.113.7", "100.64.0.1", "2001:db8::1"} {
+			assert.Falsef(t, trusted(addr), "%s is not trusted", addr)
+		}
+	})
+
+	t.Run("a list in the file replaces the default", func(t *testing.T) {
+		cfg, err := New(writeConfig(t, "[http]\ntrustedProxies = [\"172.18.0.2\"]\n"))
+		require.NoError(t, err)
+
+		assert.Equal(t, []string{"172.18.0.2"}, cfg.Http.TrustedProxies)
+	})
+
+	t.Run("an empty list in the file trusts no proxy", func(t *testing.T) {
+		cfg, err := New(writeConfig(t, "[http]\ntrustedProxies = []\n"))
+		require.NoError(t, err)
+
+		assert.Empty(t, cfg.Http.TrustedProxies)
+	})
+}
+
+func TestHttp_ParseTrustedProxies(t *testing.T) {
+	tests := []struct {
+		name    string
+		entries []string
+		want    []netip.Prefix
+		wantErr string
+	}{
+		{name: "addresses", entries: []string{"10.0.0.1", "::1"}, want: []netip.Prefix{netip.MustParsePrefix("10.0.0.1/32"), netip.MustParsePrefix("::1/128")}},
+		{name: "ranges", entries: []string{" 172.16.0.0/12 ", "fc00::/7", ""}, want: []netip.Prefix{netip.MustParsePrefix("172.16.0.0/12"), netip.MustParsePrefix("fc00::/7")}},
+		{name: "ipv4-mapped", entries: []string{"::ffff:10.0.0.1", "::ffff:10.0.0.0/104"}, want: []netip.Prefix{netip.MustParsePrefix("10.0.0.1/32"), netip.MustParsePrefix("10.0.0.0/8")}},
+		{name: "ipv4-mapped wider than ipv4", entries: []string{"::ffff:0.0.0.0/64"}, wantErr: "wider than the IPv4 space"},
+		{name: "host bits", entries: []string{"192.168.1.5/24"}, wantErr: "did you mean 192.168.1.0/24"},
+		{name: "every ipv4 address", entries: []string{"0.0.0.0/0"}, wantErr: "any client"},
+		{name: "every ipv6 address", entries: []string{"::/0"}, wantErr: "any client"},
+		{name: "zone", entries: []string{"fe80::1%eth0"}, wantErr: "zones"},
+		{name: "hostname", entries: []string{"proxy.local"}, wantErr: "proxy.local"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := Http{TrustedProxies: tt.entries}.ParseTrustedProxies()
+			if tt.wantErr != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tt.wantErr)
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
 	}
 }
 

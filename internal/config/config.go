@@ -2,6 +2,7 @@ package config
 
 import (
 	"io/fs"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -31,6 +32,10 @@ var envVars = map[string][]string{
 	"http.port":    {"HTTP_PORT"},
 	"http.baseUrl": {"HTTP_BASE_URL"},
 
+	"http.trustedProxies":  {"HTTP_TRUSTED_PROXIES"},
+	"http.shutdownDelay":   {"HTTP_SHUTDOWN_DELAY"},
+	"http.shutdownTimeout": {"HTTP_SHUTDOWN_TIMEOUT"},
+
 	"logs.level":      {"LOGS_LEVEL"},
 	"logs.path":       {"LOGS_PATH"},
 	"logs.maxSize":    {"LOGS_MAX_SIZE"},
@@ -59,6 +64,78 @@ type Http struct {
 	// BaseURL is the path the web client and the API are served under. New stores it with a
 	// leading and a trailing slash, so it is "/" when embrr is served from the root.
 	BaseURL string `koanf:"baseUrl"`
+	// TrustedProxies lists the addresses and CIDR ranges of the reverse proxies whose
+	// X-Forwarded-For and X-Forwarded-Proto are believed. Headers from any other peer are ignored.
+	TrustedProxies []string `koanf:"trustedProxies"`
+	// ShutdownDelay is how long readiness fails after a stop signal before the server stops taking
+	// requests, so a load balancer has time to notice and send no more.
+	ShutdownDelay time.Duration `koanf:"shutdownDelay"`
+	// ShutdownTimeout is how long requests in flight get to finish after that. The rest are cut off.
+	ShutdownTimeout time.Duration `koanf:"shutdownTimeout"`
+}
+
+// ParseTrustedProxies parses TrustedProxies. A bare address is a single host. A range with host bits
+// set, like 192.168.1.5/24, is refused as ambiguous, and so is one that holds every address, which
+// would let any client pick its address.
+func (h Http) ParseTrustedProxies() ([]netip.Prefix, error) {
+	prefixes := make([]netip.Prefix, 0, len(h.TrustedProxies))
+
+	for _, entry := range h.TrustedProxies {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+
+		prefix, err := parseTrustedProxy(entry)
+		if err != nil {
+			return nil, errors.Wrapf(err, "invalid http.trustedProxies entry: '%s'", entry)
+		}
+
+		prefixes = append(prefixes, prefix)
+	}
+
+	return prefixes, nil
+}
+
+func parseTrustedProxy(entry string) (netip.Prefix, error) {
+	if !strings.Contains(entry, "/") {
+		addr, err := netip.ParseAddr(entry)
+		if err != nil {
+			return netip.Prefix{}, err
+		}
+
+		if addr.Zone() != "" {
+			return netip.Prefix{}, errors.New("zones are not supported")
+		}
+
+		addr = addr.Unmap()
+
+		return netip.PrefixFrom(addr, addr.BitLen()), nil
+	}
+
+	prefix, err := netip.ParsePrefix(entry)
+	if err != nil {
+		return netip.Prefix{}, err
+	}
+
+	// An IPv4-mapped range like ::ffff:10.0.0.0/104 never contains a peer, which is always unmapped.
+	if prefix.Addr().Is4In6() {
+		if prefix.Bits() < 96 {
+			return netip.Prefix{}, errors.New("IPv4-mapped range is wider than the IPv4 space")
+		}
+
+		prefix = netip.PrefixFrom(prefix.Addr().Unmap(), prefix.Bits()-96)
+	}
+
+	if prefix != prefix.Masked() {
+		return netip.Prefix{}, errors.Errorf("host bits are set, did you mean %s", prefix.Masked())
+	}
+
+	if prefix.Bits() == 0 {
+		return netip.Prefix{}, errors.New("trusting every address lets any client set its own address")
+	}
+
+	return prefix, nil
 }
 
 type Logs struct {
@@ -124,6 +201,11 @@ func DefaultConfig() *Config {
 			Host:    "127.0.0.1",
 			Port:    7478,
 			BaseURL: "/",
+			// Loopback and the private ranges, where a reverse proxy in front of embrr sits in most
+			// setups: on the same host, in a Docker network or on the LAN.
+			TrustedProxies:  []string{"127.0.0.0/8", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"},
+			ShutdownDelay:   0,
+			ShutdownTimeout: 30 * time.Second,
 		},
 		Logs: Logs{
 			Level:      "INFO",
@@ -178,6 +260,18 @@ func (c *Config) validate() error {
 
 	if c.Http.Port < 1 || c.Http.Port > 65535 {
 		return errors.Errorf("invalid http.port: %d", c.Http.Port)
+	}
+
+	if _, err := c.Http.ParseTrustedProxies(); err != nil {
+		return err
+	}
+
+	if c.Http.ShutdownDelay < 0 {
+		return errors.New("http.shutdownDelay must not be negative")
+	}
+
+	if c.Http.ShutdownTimeout < time.Second {
+		return errors.New("http.shutdownTimeout must be at least 1s")
 	}
 
 	if c.Limits.MaxSecretSize <= 0 {
@@ -264,6 +358,12 @@ func (c *Config) load(configPath string) error {
 
 	if err := k.Load(confmap.Provider(env, "."), nil); err != nil {
 		return errors.Wrap(err, "could not load config env vars")
+	}
+
+	// mapstructure decodes a list into the default slice element by element, which keeps the tail of
+	// a longer default. A list that is set replaces the default instead.
+	if k.Exists("http.trustedProxies") {
+		c.Http.TrustedProxies = nil
 	}
 
 	if err := k.Unmarshal("", c); err != nil {

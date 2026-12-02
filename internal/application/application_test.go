@@ -81,3 +81,56 @@ func TestApp_Run(t *testing.T) {
 		t.Fatal("Run did not return after cancel")
 	}
 }
+
+func TestApp_Run_ShutdownDelay(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Http.Port = freePort(t)
+	cfg.Http.ShutdownDelay = time.Second
+	cfg.Logs.Level = "error"
+
+	ctx, cancel := context.WithCancel(t.Context())
+
+	done := make(chan error, 1)
+	go func() {
+		done <- New(cfg).Run(ctx)
+	}()
+
+	base := "http://127.0.0.1:" + strconv.Itoa(cfg.Http.Port) + "/api/"
+
+	// Without keep-alive, so no connection the client dialed and never used holds up Shutdown, which
+	// counts a connection that has not sent a request as busy for its first 5 seconds.
+	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
+
+	status := func(path string) int {
+		resp, err := client.Get(base + path)
+		if err != nil {
+			return 0
+		}
+		defer resp.Body.Close()
+
+		return resp.StatusCode
+	}
+
+	require.Eventually(t, func() bool {
+		return status("healthz/readiness") == http.StatusOK
+	}, 5*time.Second, 20*time.Millisecond)
+
+	stopped := time.Now()
+	cancel()
+
+	require.Eventually(t, func() bool {
+		return status("healthz/readiness") == http.StatusServiceUnavailable
+	}, 500*time.Millisecond, 10*time.Millisecond, "readiness fails before the server stops")
+
+	assert.Equal(t, http.StatusOK, status("v1/config"), "requests are still served during the delay")
+
+	select {
+	case err := <-done:
+		assert.NoError(t, err)
+		assert.GreaterOrEqual(t, time.Since(stopped), cfg.Http.ShutdownDelay)
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not return after the delay")
+	}
+
+	assert.Zero(t, status("healthz/liveness"), "the server is gone")
+}

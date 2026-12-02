@@ -3,6 +3,7 @@ package http
 import (
 	"context"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -16,6 +17,9 @@ type storePinger interface {
 
 type healthHandler struct {
 	store storePinger
+
+	// stopping fails readiness from the stop signal on, while the server still serves.
+	stopping atomic.Bool
 }
 
 func newHealthHandler(store storePinger) *healthHandler {
@@ -32,6 +36,11 @@ func (h *healthHandler) liveness(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *healthHandler) readiness(w http.ResponseWriter, r *http.Request) {
+	if h.stopping.Load() {
+		writePlainText(w, http.StatusServiceUnavailable, "shutting down")
+		return
+	}
+
 	ctx, cancel := context.WithTimeout(r.Context(), readinessTimeout)
 	defer cancel()
 

@@ -106,4 +106,4 @@ Returns the blob as `application/octet-stream` and deletes it in the same step. 
 
 ### Health
 
-`GET <server URL>/api/healthz/liveness` answers `200` while the process runs. `GET <server URL>/api/healthz/readiness` answers `200` when the store responds and `503` when it does not. Both answer in plain text.
+`GET <server URL>/api/healthz/liveness` answers `200` while the process runs. `GET <server URL>/api/healthz/readiness` answers `200` when the store responds and `503` when it does not, or when the server is shutting down. Both answer in plain text.

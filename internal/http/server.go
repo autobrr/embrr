@@ -4,8 +4,10 @@ package http
 import (
 	"context"
 	"io/fs"
+	stdlog "log"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -35,6 +37,8 @@ type Server struct {
 	httpServer *http.Server
 	listener   net.Listener
 
+	trustedProxies []netip.Prefix
+
 	healthHandler *healthHandler
 	secretHandler *secretHandler
 	webHandler    *webHandler
@@ -48,18 +52,24 @@ func NewServer(log zerolog.Logger, cfg *config.Config, store serverStore) (*Serv
 func newServer(log zerolog.Logger, cfg *config.Config, store serverStore, build fs.FS) (*Server, error) {
 	clientCfg := newClientConfig(cfg)
 
+	trustedProxies, err := cfg.Http.ParseTrustedProxies()
+	if err != nil {
+		return nil, err
+	}
+
 	webHandler, err := newWebHandler(log, cfg.Http.BaseURL, build, clientCfg)
 	if err != nil {
 		return nil, err
 	}
 
 	s := &Server{
-		log:           log.With().Str("module", "http").Logger(),
-		cfg:           cfg,
-		healthHandler: newHealthHandler(store),
-		secretHandler: newSecretHandler(log, cfg, store),
-		webHandler:    webHandler,
-		clientConfig:  clientCfg,
+		log:            log.With().Str("module", "http").Logger(),
+		cfg:            cfg,
+		trustedProxies: trustedProxies,
+		healthHandler:  newHealthHandler(store),
+		secretHandler:  newSecretHandler(log, cfg, store),
+		webHandler:     webHandler,
+		clientConfig:   clientCfg,
 	}
 
 	s.httpServer = &http.Server{
@@ -71,6 +81,7 @@ func newServer(log zerolog.Logger, cfg *config.Config, store serverStore, build 
 		WriteTimeout:   10 * time.Minute,
 		IdleTimeout:    2 * time.Minute,
 		MaxHeaderBytes: maxHeaderBytes,
+		ErrorLog:       stdlog.New(serverErrorWriter{log: s.log}, "", 0),
 	}
 
 	return s, nil
@@ -101,8 +112,18 @@ func (s *Server) Serve() error {
 	return nil
 }
 
-// Shutdown waits for requests in flight until ctx ends, then closes the connections still open.
+// FailReadiness makes readiness answer 503 from now on, so a load balancer stops sending requests.
+// The server goes on serving the requests that still come in.
+func (s *Server) FailReadiness() {
+	s.healthHandler.stopping.Store(true)
+}
+
+// Shutdown fails readiness, waits for requests in flight until ctx ends, then closes the
+// connections still open. A download cut off here is a lost secret, since the store has already
+// deleted it.
 func (s *Server) Shutdown(ctx context.Context) error {
+	s.FailReadiness()
+
 	if err := s.httpServer.Shutdown(ctx); err != nil {
 		_ = s.httpServer.Close()
 
@@ -115,8 +136,10 @@ func (s *Server) Shutdown(ctx context.Context) error {
 func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
 
+	r.Use(resolveClient(s.trustedProxies))
+	r.Use(assignRequestID(s.log))
+	r.Use(accessLog(s.log))
 	r.Use(recoverer(s.log))
-	r.Use(requestLogger(s.log))
 	r.Use(securityHeaders)
 
 	apiRouter := chi.NewRouter()
@@ -180,6 +203,19 @@ func newClientConfig(cfg *config.Config) clientConfig {
 			Max:     int64(cfg.Limits.MaxTTL / time.Second),
 		},
 	}
+}
+
+// serverErrorWriter takes the lines net/http logs on its own, like a failed accept or a superfluous
+// WriteHeader, which would otherwise go to the standard logger: unstructured and past the log file.
+// None of them holds a request's path, headers or body.
+type serverErrorWriter struct {
+	log zerolog.Logger
+}
+
+func (w serverErrorWriter) Write(p []byte) (int, error) {
+	w.log.Error().Str("error", strings.TrimSpace(string(p))).Msg("http server error")
+
+	return len(p), nil
 }
 
 // redirectToBaseURL sends a request for the base URL without its trailing slash to the base URL.

@@ -16,10 +16,25 @@ port = 7478
 # Path embrr is served under behind a reverse proxy, like "/embrr". Share links
 # and the API live below it.
 baseUrl = "/"
+# Addresses and CIDR ranges of the reverse proxies whose X-Forwarded-For and
+# X-Forwarded-Proto embrr believes, to find the client's address and whether it
+# used HTTPS. The default is loopback and the private ranges. Narrow it to your
+# proxy when clients on those networks can reach embrr directly. [] trusts
+# no proxy.
+trustedProxies = ["127.0.0.0/8", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"]
+# On a stop signal readiness fails at once. embrr goes on serving for
+# shutdownDelay, so a load balancer has time to notice, then gives requests in
+# flight shutdownTimeout to finish and cuts off the rest. A download cut off
+# is a lost secret: the server deletes a secret when it starts sending it.
+# Behind a load balancer, set shutdownDelay to a few of its health check
+# intervals.
+shutdownDelay = "0s"
+shutdownTimeout = "30s"
 
 [logs]
-# trace, debug, info, warn or error. debug logs every request: method, path,
-# status and duration, never a body or a token.
+# trace, debug, info, warn or error. info logs one line per request: request
+# id, method, route pattern, status, bytes, duration and client address, never
+# the path, the query, a header or a body. debug adds health checks.
 level = "info"
 # Directory for embrr.log. Empty logs to stderr only. A relative path is
 # relative to the config file.
