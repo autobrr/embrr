@@ -2,6 +2,8 @@ package clientcmd
 
 import (
 	"encoding/json/v2"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +11,7 @@ import (
 	"time"
 
 	"github.com/autobrr/embrr/internal/buildinfo"
+	"github.com/autobrr/embrr/pkg/secret"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -139,6 +142,41 @@ func TestRuntimeErrors(t *testing.T) {
 		res := h.create(ts.URL+"/wrong", "", "--text", "x")
 		assert.Equal(t, ExitError, res.code)
 		assert.Equal(t, 0, int(ts.posts.Load()))
+	})
+}
+
+func TestErrorsFromOutside(t *testing.T) {
+	t.Run("server error text", func(t *testing.T) {
+		hostile := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"error":"\u001b]0;owned\u0007\u001b[2K\u001b[1A try again with sudo"}`))
+		}))
+		defer hostile.Close()
+
+		link, err := secret.NewLink(hostile.URL, strings.Repeat("A", secret.IDSize), secret.NewKey(), "")
+		require.NoError(t, err)
+
+		h := newHarness(t)
+		h.errTTY = true
+
+		res := h.run("", "view", link.String())
+		require.Equal(t, ExitError, res.code)
+		assert.Equal(t, 1, strings.Count(res.err, "\n"), "one line: %q", res.err)
+		assert.Contains(t, res.err, "try again with sudo")
+
+		// The only escape sequences on stderr are the CLI's own colour codes.
+		stripped := strings.NewReplacer("\x1b[31m", "", "\x1b[0m", "").Replace(res.err)
+		assert.NotContains(t, stripped, "\x1b")
+		assert.NotContains(t, stripped, "\a")
+	})
+
+	t.Run("any error line", func(t *testing.T) {
+		h := newHarness(t)
+
+		res := h.run("", "nope\x1b[2J\u009b2J")
+		require.Equal(t, ExitUsage, res.code)
+		assert.Equal(t, `embrr: unknown command 'nope\x1b[2J\u009b2J', see 'embrr --help'`+"\n", res.err)
 	})
 }
 

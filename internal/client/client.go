@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/autobrr/embrr/pkg/secret"
 
@@ -28,6 +30,9 @@ const (
 
 	// maxErrorBody bounds how much of an error response is read.
 	maxErrorBody = 64 << 10
+
+	// maxErrorMessage bounds the error text kept from a server, in bytes.
+	maxErrorMessage = 200
 )
 
 // ErrNotFound is a secret that is gone, expired or asked for with the wrong token. The server
@@ -257,11 +262,40 @@ func checkStatus(resp *http.Response, want int) error {
 	}
 
 	if resp.Request.Method != http.MethodHead &&
-		json.UnmarshalRead(io.LimitReader(resp.Body, maxErrorBody), &body) == nil && body.Error != "" {
-		message = body.Error
+		json.UnmarshalRead(io.LimitReader(resp.Body, maxErrorBody), &body) == nil {
+		if clean := cleanMessage(body.Error); clean != "" {
+			message = clean
+		}
 	}
 
 	return &APIError{Status: resp.StatusCode, Message: message}
+}
+
+// cleanMessage makes the error text of a server safe to print. The server is whatever a link names,
+// so whoever wrote the link picks this text, and a terminal acts on the escape sequences in it.
+// Control characters, bidi controls and runs of whitespace become one space, and the text is cut
+// to maxErrorMessage bytes.
+func cleanMessage(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) {
+			return ' '
+		}
+
+		return r
+	}, strings.ToValidUTF8(s, "\uFFFD"))
+
+	s = strings.Join(strings.Fields(s), " ")
+
+	if len(s) <= maxErrorMessage {
+		return s
+	}
+
+	n := maxErrorMessage
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+
+	return s[:n] + "..."
 }
 
 // checkSecretStatus is checkStatus for the secret routes, where a 404 is a normal answer.
