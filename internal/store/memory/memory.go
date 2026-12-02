@@ -1,0 +1,192 @@
+// Package memory is the in-process store. Secrets live in a map and are gone when the process
+// stops.
+package memory
+
+import (
+	"context"
+	"crypto/subtle"
+	"sync"
+	"time"
+
+	"github.com/autobrr/embrr/internal/store"
+
+	"github.com/rs/zerolog"
+)
+
+const janitorInterval = time.Minute
+
+// Store is safe for concurrent use. Expired secrets are invisible from the moment they expire, and
+// the janitor frees their memory within a minute.
+type Store struct {
+	log zerolog.Logger
+
+	m       sync.Mutex
+	entries map[string]store.Secret
+	size    int64
+	maxSize int64
+
+	now  func() time.Time
+	stop chan struct{}
+	done chan struct{}
+	once sync.Once
+}
+
+var _ store.Store = (*Store)(nil)
+
+// New returns a store that holds at most maxSize bytes of blobs, and starts its janitor. Close
+// stops it.
+func New(log zerolog.Logger, maxSize int64) *Store {
+	return newStore(log, maxSize, time.Now)
+}
+
+func newStore(log zerolog.Logger, maxSize int64, now func() time.Time) *Store {
+	s := &Store{
+		log:     log.With().Str("module", "store").Str("store", "memory").Logger(),
+		entries: map[string]store.Secret{},
+		maxSize: maxSize,
+		now:     now,
+		stop:    make(chan struct{}),
+		done:    make(chan struct{}),
+	}
+
+	go s.janitor(janitorInterval)
+
+	return s
+}
+
+func (s *Store) Store(_ context.Context, id string, secret store.Secret) error {
+	s.m.Lock()
+	defer s.m.Unlock()
+
+	now := s.now()
+
+	if e, ok := s.entries[id]; ok {
+		if !expired(e, now) {
+			return store.ErrExists
+		}
+
+		s.delete(id, e)
+	}
+
+	size := int64(len(secret.Blob))
+	if s.size+size > s.maxSize {
+		// Expired secrets still count until the janitor runs, so free them before giving up.
+		s.deleteExpired(now)
+
+		if s.size+size > s.maxSize {
+			return store.ErrFull
+		}
+	}
+
+	s.entries[id] = secret
+	s.size += size
+
+	return nil
+}
+
+func (s *Store) Peek(_ context.Context, id string, tokenHash store.TokenHash) (time.Time, error) {
+	s.m.Lock()
+	defer s.m.Unlock()
+
+	e, ok := s.lookup(id, tokenHash)
+	if !ok {
+		return time.Time{}, store.ErrNotFound
+	}
+
+	return e.ExpiresAt, nil
+}
+
+func (s *Store) Take(_ context.Context, id string, tokenHash store.TokenHash) (*store.Secret, error) {
+	s.m.Lock()
+	defer s.m.Unlock()
+
+	e, ok := s.lookup(id, tokenHash)
+	if !ok {
+		return nil, store.ErrNotFound
+	}
+
+	s.delete(id, e)
+
+	return &e, nil
+}
+
+func (s *Store) Ping(context.Context) error {
+	return nil
+}
+
+// Close stops the janitor and drops every secret.
+func (s *Store) Close() error {
+	s.once.Do(func() {
+		close(s.stop)
+		<-s.done
+
+		s.m.Lock()
+		clear(s.entries)
+		s.size = 0
+		s.m.Unlock()
+	})
+
+	return nil
+}
+
+// lookup returns the entry for id when it is live and tokenHash matches. The caller holds s.m.
+func (s *Store) lookup(id string, tokenHash store.TokenHash) (store.Secret, bool) {
+	e, ok := s.entries[id]
+	if !ok {
+		return store.Secret{}, false
+	}
+
+	if expired(e, s.now()) {
+		s.delete(id, e)
+		return store.Secret{}, false
+	}
+
+	if subtle.ConstantTimeCompare(e.TokenHash[:], tokenHash[:]) != 1 {
+		return store.Secret{}, false
+	}
+
+	return e, true
+}
+
+func (s *Store) delete(id string, e store.Secret) {
+	delete(s.entries, id)
+	s.size -= int64(len(e.Blob))
+}
+
+func (s *Store) deleteExpired(now time.Time) int {
+	n := 0
+	for id, e := range s.entries {
+		if expired(e, now) {
+			s.delete(id, e)
+			n++
+		}
+	}
+
+	return n
+}
+
+func (s *Store) janitor(interval time.Duration) {
+	defer close(s.done)
+
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-s.stop:
+			return
+		case <-ticker.C:
+			s.m.Lock()
+			n := s.deleteExpired(s.now())
+			s.m.Unlock()
+
+			if n > 0 {
+				s.log.Trace().Int("count", n).Msg("deleted expired secrets")
+			}
+		}
+	}
+}
+
+func expired(e store.Secret, now time.Time) bool {
+	return !now.Before(e.ExpiresAt)
+}

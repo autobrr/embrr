@@ -1,0 +1,289 @@
+package http
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/autobrr/embrr/internal/config"
+	"github.com/autobrr/embrr/internal/store"
+	"github.com/autobrr/embrr/pkg/secret"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/pkg/errors"
+	"github.com/rs/zerolog"
+)
+
+const (
+	headerToken     = "X-Embrr-Token"
+	headerExpiresAt = "X-Embrr-Expires-At"
+
+	// storeAttempts bounds the retries on an id collision. With 62^12 ids a second attempt is
+	// already all but unheard of.
+	storeAttempts = 5
+)
+
+type secretStore interface {
+	Store(ctx context.Context, id string, secret store.Secret) error
+	Peek(ctx context.Context, id string, tokenHash store.TokenHash) (time.Time, error)
+	Take(ctx context.Context, id string, tokenHash store.TokenHash) (*store.Secret, error)
+}
+
+type secretHandler struct {
+	log     zerolog.Logger
+	secrets secretStore
+
+	maxSecretSize int64
+	defaultTTL    time.Duration
+	maxTTL        time.Duration
+
+	now   func() time.Time
+	newID func() string
+}
+
+func newSecretHandler(log zerolog.Logger, cfg *config.Config, secrets secretStore) *secretHandler {
+	return &secretHandler{
+		log:           log.With().Str("module", "http").Logger(),
+		secrets:       secrets,
+		maxSecretSize: int64(cfg.Limits.MaxSecretSize),
+		defaultTTL:    cfg.Limits.DefaultTTL,
+		maxTTL:        cfg.Limits.MaxTTL,
+		now:           time.Now,
+		newID:         newSecretID,
+	}
+}
+
+func (h *secretHandler) Routes(r chi.Router) {
+	r.Post("/", h.store)
+
+	r.Route("/{secretID}", func(r chi.Router) {
+		r.Get("/", h.take)
+		r.Head("/", h.peek)
+	})
+}
+
+type storeResponse struct {
+	ID        string `json:"id"`
+	ExpiresAt string `json:"expiresAt"`
+}
+
+func (h *secretHandler) store(w http.ResponseWriter, r *http.Request) {
+	token, ok := parseToken(w, r)
+	if !ok {
+		return
+	}
+
+	ttl, err := h.parseTTL(r.URL.Query().Get("ttl"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	blob, status, err := h.readBlob(w, r)
+	if err != nil {
+		writeError(w, status, err.Error())
+		return
+	}
+
+	expiresAt := h.now().Add(ttl).UTC().Truncate(time.Second)
+
+	data := store.Secret{
+		TokenHash: token.Hash(),
+		Blob:      blob,
+		ExpiresAt: expiresAt,
+	}
+
+	for range storeAttempts {
+		id := h.newID()
+
+		err := h.secrets.Store(r.Context(), id, data)
+		if errors.Is(err, store.ErrExists) {
+			continue
+		}
+
+		if errors.Is(err, store.ErrFull) {
+			h.log.Warn().Int("size", len(blob)).Msg("store is full, secret refused")
+			writeError(w, http.StatusInsufficientStorage, "the server has no room for this secret right now")
+			return
+		}
+
+		if err != nil {
+			h.log.Error().Err(err).Msg("could not store secret")
+			writeError(w, http.StatusInternalServerError, "could not store secret")
+			return
+		}
+
+		writeJSON(w, http.StatusCreated, storeResponse{ID: id, ExpiresAt: expiresAt.Format(time.RFC3339)})
+		return
+	}
+
+	h.log.Error().Int("attempts", storeAttempts).Msg("could not find a free secret id")
+	writeError(w, http.StatusInternalServerError, "could not store secret")
+}
+
+func (h *secretHandler) peek(w http.ResponseWriter, r *http.Request) {
+	id, token, ok := parseSecretRequest(w, r)
+	if !ok {
+		return
+	}
+
+	expiresAt, err := h.secrets.Peek(r.Context(), id, token.Hash())
+	if err != nil {
+		h.writeStoreError(w, err)
+		return
+	}
+
+	w.Header().Set(headerExpiresAt, expiresAt.UTC().Format(time.RFC3339))
+	w.WriteHeader(http.StatusOK)
+}
+
+func (h *secretHandler) take(w http.ResponseWriter, r *http.Request) {
+	id, token, ok := parseSecretRequest(w, r)
+	if !ok {
+		return
+	}
+
+	data, err := h.secrets.Take(r.Context(), id, token.Hash())
+	if err != nil {
+		h.writeStoreError(w, err)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Length", strconv.Itoa(len(data.Blob)))
+	w.Header().Set(headerExpiresAt, data.ExpiresAt.UTC().Format(time.RFC3339))
+	w.WriteHeader(http.StatusOK)
+
+	// The secret is gone from the store at this point. A client that drops the connection now
+	// loses it, which is the price of deleting in the same step as reading.
+	if _, err := w.Write(data.Blob); err != nil {
+		h.log.Debug().Err(err).Msg("could not write secret")
+	}
+}
+
+func (h *secretHandler) writeStoreError(w http.ResponseWriter, err error) {
+	if errors.Is(err, store.ErrNotFound) {
+		writeNotFound(w)
+		return
+	}
+
+	h.log.Error().Err(err).Msg("could not read secret")
+	writeError(w, http.StatusInternalServerError, "could not read secret")
+}
+
+// writeNotFound is the one answer for a secret that is missing, expired, viewed or asked for with
+// the wrong token, so an id alone tells nothing.
+func writeNotFound(w http.ResponseWriter) {
+	writeError(w, http.StatusNotFound, "secret not found, it was viewed, expired or never existed")
+}
+
+func (h *secretHandler) parseTTL(value string) (time.Duration, error) {
+	if value == "" {
+		return h.defaultTTL, nil
+	}
+
+	seconds, err := strconv.ParseInt(value, 10, 64)
+	if err != nil {
+		return 0, errors.New("ttl must be a whole number of seconds")
+	}
+
+	minSeconds := int64(config.MinTTL / time.Second)
+	maxSeconds := int64(h.maxTTL / time.Second)
+
+	if seconds < minSeconds || seconds > maxSeconds {
+		return 0, errors.Errorf("ttl must be between %d and %d seconds", minSeconds, maxSeconds)
+	}
+
+	return time.Duration(seconds) * time.Second, nil
+}
+
+// readBlob reads the body up to the size limit, which it enforces while reading, so a client that
+// sends no Content-Length or a false one cannot make the server buffer more.
+func (h *secretHandler) readBlob(w http.ResponseWriter, r *http.Request) ([]byte, int, error) {
+	if r.ContentLength > h.maxSecretSize {
+		return nil, http.StatusRequestEntityTooLarge, errors.Errorf("secret is larger than %d bytes", h.maxSecretSize)
+	}
+
+	body := http.MaxBytesReader(w, r.Body, h.maxSecretSize)
+
+	var buf bytes.Buffer
+	if r.ContentLength > 0 {
+		buf.Grow(int(r.ContentLength))
+	}
+
+	if _, err := buf.ReadFrom(body); err != nil {
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			return nil, http.StatusRequestEntityTooLarge, errors.Errorf("secret is larger than %d bytes", h.maxSecretSize)
+		}
+
+		return nil, http.StatusBadRequest, errors.New("could not read body")
+	}
+
+	if buf.Len() == 0 {
+		return nil, http.StatusBadRequest, errors.New("body is empty")
+	}
+
+	if !secret.ValidBlobHeader(buf.Bytes()) {
+		return nil, http.StatusBadRequest, errors.New("body is not a version 1 blob")
+	}
+
+	return buf.Bytes(), 0, nil
+}
+
+func parseToken(w http.ResponseWriter, r *http.Request) (secret.Token, bool) {
+	token, err := secret.ParseToken(r.Header.Get(headerToken))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "missing or malformed "+headerToken+" header")
+		return secret.Token{}, false
+	}
+
+	return token, true
+}
+
+// parseSecretRequest returns the id and the token of a request for a secret. An id that cannot
+// exist is a 404 like any other missing secret.
+func parseSecretRequest(w http.ResponseWriter, r *http.Request) (string, secret.Token, bool) {
+	id := chi.URLParam(r, "secretID")
+
+	token, ok := parseToken(w, r)
+	if !ok {
+		return "", secret.Token{}, false
+	}
+
+	if !secret.ValidID(id) {
+		writeNotFound(w)
+		return "", secret.Token{}, false
+	}
+
+	return id, token, true
+}
+
+// newSecretID returns IDSize characters of the base62 alphabet from crypto/rand. A byte at or above
+// 248, the largest multiple of 62 a byte holds, is skipped, so every character is equally likely.
+func newSecretID() string {
+	const limit = 256 - 256%len(secret.IDAlphabet)
+
+	id := make([]byte, 0, secret.IDSize)
+	buf := make([]byte, secret.IDSize*2)
+
+	for len(id) < secret.IDSize {
+		rand.Read(buf)
+
+		for _, b := range buf {
+			if int(b) >= limit {
+				continue
+			}
+
+			id = append(id, secret.IDAlphabet[int(b)%len(secret.IDAlphabet)])
+			if len(id) == secret.IDSize {
+				break
+			}
+		}
+	}
+
+	return string(id)
+}

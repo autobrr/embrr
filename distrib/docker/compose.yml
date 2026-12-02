@@ -1,0 +1,38 @@
+---
+services:
+  embrr:
+    image: ghcr.io/autobrr/embrr:latest
+    container_name: embrr
+    # /config may hold a config.toml. embrr only reads it, so the mount can be
+    # read-only. Without one, the defaults and the env vars below apply.
+    volumes:
+      - ./config:/config:ro
+    ports:
+      - "7478:7478"
+    restart: unless-stopped
+    read_only: true
+    environment:
+      EMBRR__LOGS_LEVEL: info
+      # Served behind a reverse proxy under a path, like https://example.com/embrr:
+      # EMBRR__HTTP_BASE_URL: /embrr
+      #
+      # Keep secrets across restarts in Redis, with the redis service below:
+      # EMBRR__STORAGE_TYPE: redis
+      # EMBRR__STORAGE_REDIS_URL: redis://redis:6379/0
+    healthcheck:
+      # Prepend http.baseUrl to the path when it is set.
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:7478/api/healthz/liveness"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+#    depends_on:
+#      - redis
+
+#  redis:
+#    image: valkey/valkey:8-alpine
+#    container_name: embrr-redis
+#    # No persistence: a secret is short-lived and the list of secrets is
+#    # nothing worth keeping on disk. Enable it with --save if restarts of
+#    # Redis itself should keep secrets too.
+#    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+#    restart: unless-stopped
