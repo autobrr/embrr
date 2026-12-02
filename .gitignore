@@ -48,11 +48,13 @@ yarn.lock
 package-lock.json
 
 # Others
+# Task's checksums of the web:* sources
+.task/
 web/build
-web/dist
+web/dist/*
 !web/dist/.gitkeep
 bin/
-dist/
+/dist/
 *.dist
 .run/
 .local/
