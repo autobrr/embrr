@@ -92,6 +92,8 @@ The web client is on http://localhost:5173 and sends `/api` to the server on por
 
 `pnpm --dir web lint`, `pnpm --dir web test` and `pnpm --dir web build` are what CI runs for the web client; `task web:lint`, `task web:test` and `task web:build` do the same.
 
+While a design for the web client is being picked, one build carries six. `?design=<name>` selects one of `ember`, `broadsheet`, `tty`, `paper`, `burn` and `schematic` and is remembered. The tab on the edge of the window and the keys 1 to 6 do the same.
+
 ## License
 
 [MIT](LICENSE). embrr is an independent implementation inspired by [Only Once Share](https://github.com/dhdtech/ooshare.io).

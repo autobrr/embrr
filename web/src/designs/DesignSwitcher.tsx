@@ -10,7 +10,8 @@ import { pickDesign, useDesignName } from "./store";
 const TYPING = "input, textarea, select, [contenteditable]";
 
 // DesignSwitcher is the one piece of UI that belongs to no design, so it brings its own colours
-// and font and looks the same on all of them. It goes when one design is left.
+// and font and looks the same on all of them. It is a tab on the edge of the window and not a pill
+// in a corner, because every design puts something in its corners. It goes when one design is left.
 export function DesignSwitcher() {
   const { t } = useTranslation();
   const current = useDesignName();
@@ -55,13 +56,13 @@ export function DesignSwitcher() {
     <div
       ref={root}
       dir="ltr"
-      className="fixed end-3 bottom-3 z-50 text-[12px] leading-none font-medium tracking-normal text-neutral-100 normal-case not-italic [font-family:ui-sans-serif,system-ui,sans-serif]"
+      className="fixed end-0 top-1/2 z-50 -translate-y-1/2 text-[11px] leading-none font-medium tracking-normal text-neutral-100 normal-case not-italic [font-family:ui-sans-serif,system-ui,sans-serif]"
     >
       {open && (
         <ul
           role="listbox"
           aria-label={t("design.label")}
-          className="absolute end-0 bottom-full mb-1.5 w-40 rounded-lg border border-neutral-700 bg-neutral-900 p-1 shadow-lg shadow-black/30"
+          className="absolute end-full top-1/2 me-1.5 w-40 -translate-y-1/2 rounded-lg border border-neutral-700 bg-neutral-900 p-1 text-[12px] shadow-lg shadow-black/30"
         >
           {DESIGN_NAMES.map((name, i) => (
             <li key={name} role="option" aria-selected={name === current}>
@@ -89,11 +90,11 @@ export function DesignSwitcher() {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="listbox"
-        className="flex h-7 items-center gap-1.5 rounded-full border border-neutral-700 bg-neutral-900 ps-2 pe-2.5 opacity-70 shadow-md shadow-black/20 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-white aria-expanded:opacity-100 cursor-pointer"
+        className="flex w-5 flex-col items-center gap-1.5 rounded-s-md border border-e-0 border-neutral-700 bg-neutral-900 py-2 opacity-70 shadow-md shadow-black/20 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-white aria-expanded:opacity-100 sm:w-6 cursor-pointer"
       >
         <SwatchBook className="size-3.5 text-neutral-400" aria-hidden="true"/>
         <span className="sr-only">{t("design.label")}</span>
-        {current}
+        <span className="[writing-mode:vertical-rl]">{current}</span>
       </button>
     </div>
   );
