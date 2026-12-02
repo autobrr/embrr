@@ -1,0 +1,65 @@
+{
+  "title": "Comparte un secreto, una sola vez",
+  "lead": "Tu navegador lo cifra antes de enviar nada. El enlace lo abre una vez y después se borra.",
+  "text": {
+    "label": "Secreto",
+    "placeholder": "Una contraseña, una clave de API, una nota privada…",
+    "hint": "Texto, un archivo o ambos. Ctrl+Intro crea el enlace.",
+    "size": "{{size}} de {{max}}"
+  },
+  "file": {
+    "choose": "Adjuntar un archivo",
+    "orDrop": "o suéltalo aquí",
+    "drop": "Suelta el archivo para adjuntarlo",
+    "limit": "hasta {{size}}",
+    "remove": "Quitar {{name}}"
+  },
+  "lifetime": {
+    "label": "Caduca en"
+  },
+  "submit": {
+    "idle": "Crear enlace",
+    "encrypting": "Cifrando…",
+    "uploading": "Subiendo…"
+  },
+  "errors": {
+    "fileTooLarge": "Este archivo ocupa {{size}}. Este servidor acepta secretos de hasta {{max}}.",
+    "tooLarge": "Este secreto es demasiado grande. Este servidor acepta secretos de hasta {{max}}.",
+    "oneFile": "Un secreto admite un solo archivo. Mete varios en un zip para enviarlos juntos.",
+    "serverFull": "Ahora mismo el servidor no tiene espacio para secretos nuevos. Inténtalo más tarde o con un archivo más pequeño.",
+    "network": "No se pudo conectar con el servidor. Comprueba tu conexión e inténtalo de nuevo.",
+    "rejected": "El servidor no aceptó el secreto: {{message}}",
+    "server": "El servidor tuvo un problema (HTTP {{status}}). Inténtalo de nuevo en un momento.",
+    "encrypt": "Tu navegador no pudo cifrar el secreto. Inténtalo de nuevo o usa otro navegador.",
+    "readFile": "No se pudo leer el archivo. Puede que se haya movido o cambiado; vuelve a adjuntarlo."
+  },
+  "points": {
+    "encrypted": {
+      "title": "Cifrado aquí",
+      "body": "La clave se queda en el enlace y nunca llega al servidor."
+    },
+    "once": {
+      "title": "Se abre una vez",
+      "body": "Leerlo lo borra del servidor en el mismo paso."
+    },
+    "expires": {
+      "title": "Caduca solo",
+      "body": "Los secretos sin leer se borran cuando se acaba el tiempo, como mucho a los {{max}}."
+    },
+    "more": "Cómo funciona"
+  },
+  "sealed": {
+    "title": "Tu enlace está listo",
+    "lead": "Envíaselo a la persona que necesita el secreto. Se abre una vez y después el secreto se borra.",
+    "linkLabel": "Enlace para compartir",
+    "copy": "Copiar enlace",
+    "copied": "Enlace copiado",
+    "share": "Compartir",
+    "expires": "Caduca",
+    "views": "Se puede abrir",
+    "once": "Una vez",
+    "onceDetail": "Después se borra del servidor",
+    "onlyNow": "Esta es la única vez que se muestra el enlace. La clave no se guarda en ningún otro sitio, así que copia el enlace antes de salir de esta página.",
+    "another": "Crear otro secreto"
+  }
+}

@@ -5,6 +5,9 @@ project_name: embrr
 before:
   hooks:
     - go mod tidy
+    # The binaries embed web/dist, which CI restores from the web job. Without it a release would
+    # serve the placeholder page.
+    - sh -c 'test -f web/dist/index.html || { echo "web/dist holds no web build, run task web:build first" >&2; exit 1; }'
 
 builds:
   - id: embrr-server

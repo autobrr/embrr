@@ -1,0 +1,53 @@
+{
+  "eyebrow": "Command line",
+  "title": "embrr in a terminal",
+  "lead": "The embrr command encrypts and decrypts on your machine, the same way this page does, and talks to this server over its API. Links it makes open in a browser, and links made in a browser open with it.",
+  "install": {
+    "title": "Install",
+    "release": "Download the embrr binary for your system from the",
+    "releasesLink": "releases page",
+    "go": "Or build it with Go:"
+  },
+  "server": {
+    "title": "Point it at this server",
+    "body": "Pass the server with --server, or set it once in the environment:",
+    "config": "Or put it in the config file:",
+    "order": "--server takes precedence over EMBRR_SERVER, which takes precedence over the config file. Opening a link needs no server setting, because the link names its server."
+  },
+  "create": {
+    "title": "Create a secret",
+    "body": "embrr create encrypts text, a file or both, uploads the result and prints the link. Text comes from --text or from standard input.",
+    "examples": {
+      "text": "Text from an argument",
+      "stdin": "Text from standard input, expiring in an hour",
+      "file": "A file with a note",
+      "lang": "A file for a recipient who reads your language, printing only the link",
+      "json": "Output as JSON, for scripts"
+    }
+  },
+  "view": {
+    "title": "Open a secret",
+    "body": "embrr view fetches a secret, which deletes it from the server, decrypts it and prints the text. --output says where a file goes.",
+    "examples": {
+      "print": "Print the secret",
+      "output": "Save the file into a directory",
+      "stdout": "Write the file to standard output",
+      "stdin": "Read the link from standard input"
+    },
+    "quote": "Put the link in single quotes. Shells treat # and ? as special characters, and a link without quotes can lose its key."
+  },
+  "flags": {
+    "text": "The secret text. Without it, the text is read from standard input.",
+    "file": "A file to include. One per secret.",
+    "ttl": "How long the secret lives, like 1h or 24h. Without it the server's default applies.",
+    "lang": "The language of the recipient's page, like en or pt.",
+    "json": "Print the result as JSON.",
+    "quiet": "Print only the link.",
+    "server": "The server to use.",
+    "output": "Where the file goes: a path, a directory, or - for standard output."
+  },
+  "version": {
+    "title": "Version",
+    "body": "Prints the version of the CLI."
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "checking": "Checking the link…",
+  "waiting": {
+    "title": "Someone sent you a secret",
+    "body": "It can be opened once. Revealing it deletes it from the server, so be ready to save it.",
+    "expires": "Expires {{relative}}, on {{date}}.",
+    "notYet": "Nothing is used up until you reveal it. You can come back to this link later.",
+    "reveal": "Reveal secret",
+    "revealing": "Decrypting…"
+  },
+  "gone": {
+    "title": "This secret is gone",
+    "body": "It was already opened, it expired, or it never existed. The server gives the same answer in all three cases, so a link gives nothing away.",
+    "next": "If you did not open it yourself, someone else may have. Tell the sender, so they can change the secret and send a new link."
+  },
+  "invalid": {
+    "title": "This link is incomplete",
+    "body": "The key after the # is missing or damaged, so the secret can be neither found nor decrypted. Links sometimes get cut off when they are copied or wrapped in an email.",
+    "next": "Nothing was sent to the server and the secret is untouched. Ask the sender for the whole link."
+  },
+  "unreachable": {
+    "title": "Could not reach the server",
+    "check": "The secret was not opened. Check your connection and try again.",
+    "reveal": "The connection broke while the secret was being fetched. If the server had already sent it, it is deleted now, and this link will show it as gone."
+  },
+  "unreadable": {
+    "title": "The secret could not be decrypted",
+    "body": "It was fetched and is now deleted from the server, but the key in this link does not open it. Most likely the link was changed on the way.",
+    "next": "It cannot be recovered. Ask the sender to share it again with a new link."
+  },
+  "revealed": {
+    "title": "Here is your secret",
+    "burned": "It has been deleted from the server. This page holds the only copy, and it is gone when you close this tab.",
+    "text": "Message",
+    "file": "File",
+    "preview": "Preview of {{name}}",
+    "download": "Download",
+    "open": "Open",
+    "keep": "Save what you need now. Reloading or leaving this page loses it for good."
+  },
+  "actions": {
+    "newSecret": "Share a secret",
+    "retry": "Try again"
+  }
+}

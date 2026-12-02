@@ -4,7 +4,7 @@ Share a secret once. Text or a file is encrypted in your browser or terminal, st
 
 * end-to-end encrypted with AES-256-GCM, the key never leaves the link
 * one view, then it is gone, or it expires on its own
-* single server binary with the web UI embedded
+* single server binary with the web UI embedded, in English, Chinese, Spanish, Hindi, Arabic and Portuguese
 * CLI for scripts and CI
 * in-memory or Redis storage
 
@@ -16,13 +16,15 @@ Release archives for Linux, macOS, Windows and FreeBSD on amd64 and arm64 are on
 
 The Docker image is `ghcr.io/autobrr/embrr`. [distrib/docker/compose.yml](distrib/docker/compose.yml) is a starting point, with an optional Redis service.
 
-To build from source you need the Go version in `go.mod`:
+To build from source you need the Go version in `go.mod`, and Node.js 24 with pnpm for the web UI:
 
 ```sh
+pnpm --dir web install
+pnpm --dir web build
 go build -o bin/embrr-server ./cmd/embrr-server
 ```
 
-or `task build` with [Task](https://taskfile.dev).
+or `task build` with [Task](https://taskfile.dev). The binary embeds whatever is in `web/dist`, so a server built without the web step serves the API and a placeholder page.
 
 ## Run
 
@@ -75,6 +77,20 @@ embrr speaks plain HTTP. Put a reverse proxy with TLS in front of it. Browsers o
 - Health checks are at `<base URL>/api/healthz/liveness` and `<base URL>/api/healthz/readiness`. Readiness fails when the store does not respond.
 
 Anyone who can reach the server can store a secret. Limit who that is in the proxy or the network if that matters to you.
+
+## Development
+
+Run the server, then the web client's dev server in a second terminal:
+
+```sh
+go run ./cmd/embrr-server --config config.toml
+pnpm --dir web install
+pnpm --dir web dev
+```
+
+The web client is on http://localhost:5173 and sends `/api` to the server on port 7478. `VITE_PROXY_TARGET` and `VITE_BASE_URL` in `web/.env.local` point it at another server or base URL. The dev server does not send the server's Content Security Policy, so check changes against a built binary too.
+
+`pnpm --dir web lint`, `pnpm --dir web test` and `pnpm --dir web build` are what CI runs for the web client; `task web:lint`, `task web:test` and `task web:build` do the same.
 
 ## License
 

@@ -1,0 +1,35 @@
+{
+  "nav": {
+    "label": "Main",
+    "home": "embrr, share a new secret",
+    "create": "New secret",
+    "howItWorks": "How it works",
+    "cli": "CLI",
+    "language": "Language",
+    "skip": "Skip to content"
+  },
+  "theme": {
+    "system": "system",
+    "light": "light",
+    "dark": "dark",
+    "switch": "Theme: {{current}}. Switch to {{next}}."
+  },
+  "footer": {
+    "tagline": "Encrypted in your browser. Deleted after one view.",
+    "source": "Source on GitHub"
+  },
+  "actions": {
+    "copy": "Copy",
+    "dismiss": "Dismiss"
+  },
+  "copy": {
+    "copied": "Copied to the clipboard",
+    "done": "Copied",
+    "failed": "Could not copy. Select the text and copy it yourself."
+  },
+  "notFound": {
+    "title": "Nothing here",
+    "body": "This page does not exist. If you followed a link to a secret, check that you have all of it, including the part after the #.",
+    "home": "Share a secret"
+  }
+}

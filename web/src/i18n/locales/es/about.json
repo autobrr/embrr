@@ -1,0 +1,159 @@
+{
+  "eyebrow": "Cómo funciona",
+  "title": "Qué le pasa a un secreto",
+  "lead": "embrr cifra el secreto en tu navegador, lo guarda en el servidor como bytes que el servidor no puede leer y lo borra la primera vez que alguien lo lee. Esta página explica en detalle qué significa eso, para que puedas decidir si confiar en él.",
+  "flow": {
+    "title": "De tu navegador al suyo",
+    "key": {
+      "title": "Tu navegador crea una clave",
+      "body": "Una clave aleatoria de 256 bits, del generador de números aleatorios criptográfico del navegador. Solo existe en esta página y, después, en el enlace."
+    },
+    "encrypt": {
+      "title": "Cifra el secreto",
+      "body": "El texto y el archivo, con su nombre y su tipo, se empaquetan juntos y se cifran con AES-256-GCM. Nada legible sale de tu dispositivo."
+    },
+    "upload": {
+      "title": "Sube los bytes cifrados",
+      "body": "El servidor recibe los bytes cifrados, la duración que elegiste y un token de acceso derivado de la clave. Guarda los bytes y un hash del token, y responde con un id."
+    },
+    "link": {
+      "title": "Recibes el enlace",
+      "body": "El enlace contiene la dirección del servidor, el id y la clave. La clave va después del #, una parte de la dirección que los navegadores nunca envían a un servidor."
+    },
+    "open": {
+      "title": "El destinatario lo abre",
+      "body": "Su navegador lee la clave del enlace y pregunta al servidor si el secreto sigue ahí. Cuando decide mostrarlo, el servidor entrega los bytes y los borra en el mismo paso, y su navegador los descifra."
+    }
+  },
+  "server": {
+    "title": "Qué guarda el servidor",
+    "stored": "Se guarda hasta que se lee o caduca",
+    "storedItems": {
+      "blob": "El secreto cifrado",
+      "tokenHash": "Un hash SHA-256 del token de acceso",
+      "expiry": "Cuándo caduca",
+      "size": "Su tamaño, que da una idea del tamaño del secreto"
+    },
+    "never": "Nunca se envía al servidor",
+    "neverItems": {
+      "key": "La clave",
+      "plaintext": "El texto del secreto",
+      "fileName": "El nombre del archivo",
+      "fileType": "El tipo de archivo"
+    },
+    "note": "El servidor no registra el cuerpo de las peticiones ni el token de acceso. Como cualquier servidor web, ve direcciones IP y horas de las peticiones, y un proxy inverso delante de él puede registrar más."
+  },
+  "link": {
+    "title": "Anatomía de un enlace",
+    "body": "Todo lo necesario para abrir un secreto está en el enlace. Por eso el enlace mismo es el secreto: quien lo tenga puede abrirlo, una vez.",
+    "parts": {
+      "server": {
+        "name": "Servidor",
+        "body": "La dirección de este servidor. Un enlace se abre en el servidor que lo creó."
+      },
+      "id": {
+        "name": "Id",
+        "body": "12 caracteres aleatorios que elige el servidor. Por sí solo no abre nada."
+      },
+      "lang": {
+        "name": "Idioma",
+        "body": "Opcional. El idioma en que se muestra la página del destinatario."
+      },
+      "key": {
+        "name": "Clave",
+        "body": "La clave de 256 bits, después del #. Los navegadores se guardan esta parte para sí, así que el servidor nunca la recibe."
+      }
+    }
+  },
+  "crypto": {
+    "title": "La criptografía",
+    "body": "embrr usa primitivas conocidas de la API Web Crypto del navegador y nada propio. La CLI hace lo mismo en Go, y ambas se prueban con los mismos vectores de prueba.",
+    "rows": {
+      "masterKey": "Clave",
+      "derivation": "Derivación de claves",
+      "encryption": "Cifrado",
+      "aad": "Datos autenticados",
+      "token": "Token de acceso",
+      "storedToken": "Lo que guarda el servidor",
+      "blob": "Formato almacenado"
+    },
+    "spec": "El formato exacto, byte a byte, está en"
+  },
+  "once": {
+    "title": "Una lectura y desaparece",
+    "read": "En el servidor, descargar un secreto y borrarlo son un único paso atómico. Si dos personas abren el mismo enlace a la vez, solo una de ellas obtiene el secreto.",
+    "load": "Abrir el enlace solo comprueba que el secreto está ahí. Se descarga cuando el destinatario pulsa Mostrar, así que las apps de chat y los escáneres de correo que abren enlaces para generar una vista previa no lo gastan.",
+    "expiry": "Un secreto que nadie lee se borra cuando acaba su duración. En este servidor la duración va de {{min}} a {{max}}."
+  },
+  "token": {
+    "title": "El token de acceso",
+    "body": "Además de la clave de cifrado, la clave del enlace da un segundo valor: el token de acceso. El cliente lo envía en cada petición del secreto, y el servidor compara su hash con el que guardó.",
+    "wrong": "Así, alguien que solo tenga el id, porque lo adivinó o porque un enlace perdió la parte del #, no puede quemar el secreto. El servidor responde como si no existiera y lo deja donde está."
+  },
+  "limits": {
+    "title": "Límites de este servidor",
+    "size": "Secreto más grande",
+    "default": "Duración por defecto",
+    "range": "Duraciones permitidas",
+    "note": "Quien administra este servidor fija estos límites y decide también dónde se guardan los secretos: en memoria, donde un reinicio borra todos los secretos sin leer, o en Redis."
+  },
+  "caveats": {
+    "title": "Lo que embrr no puede hacer por ti",
+    "link": {
+      "title": "El enlace es el secreto",
+      "body": "Cualquiera que consiga el enlace puede abrirlo. Envíalo por un canal de confianza y, si puedes, avisa al destinatario por otro canal de que va a recibirlo."
+    },
+    "first": {
+      "title": "Quien lo abre primero se lo queda",
+      "body": "Si el destinatario encuentra el secreto desaparecido y no lo abrió, da por hecho que lo hizo otra persona y cambia la contraseña o la clave que contenía."
+    },
+    "operator": {
+      "title": "Confías en que el servidor envíe código honesto",
+      "body": "La página que cifra tu secreto viene de este servidor. Un servidor modificado para enviar otro código podría leer los secretos mientras se crean. Usa un servidor que administres tú o alguien de confianza, o la CLI, que instalas una sola vez."
+    },
+    "memory": {
+      "title": "Los secretos sin leer pueden perderse",
+      "body": "Un servidor que guarda los secretos en memoria pierde todos los no leídos al reiniciarse, y sus enlaces responden como si ya se hubieran abierto."
+    },
+    "device": {
+      "title": "Los dispositivos ven lo que muestran",
+      "body": "El cifrado protege el secreto por el camino y en el servidor, no en las pantallas donde se escribe y se muestra. Las extensiones del navegador con acceso a la página pueden leerlo."
+    },
+    "metadata": {
+      "title": "Algunos datos son visibles",
+      "body": "El servidor sabe cuándo se creó y se leyó un secreto, desde qué direcciones IP y, más o menos, qué tamaño tiene."
+    }
+  },
+  "faq": {
+    "title": "Preguntas",
+    "operator": {
+      "q": "¿Puede leer mi secreto quien administra el servidor?",
+      "a": "No a partir de lo que guarda el servidor: solo tiene bytes cifrados y nunca recibe la clave. Sí podría modificar el servidor para enviar otro código a tu navegador, y por eso importa quién lo administra."
+    },
+    "gone": {
+      "q": "El destinatario dice que el secreto ya no está. ¿Y ahora qué?",
+      "a": "Se abrió, caducó o el enlace se escribió mal. Si nadie que conozcas lo abrió, considera el secreto expuesto: cámbialo y envía el nuevo con otro enlace."
+    },
+    "reveal": {
+      "q": "¿Por qué hay un botón Mostrar?",
+      "a": "Muchas apps abren los enlaces por su cuenta para mostrar una vista previa. Si la página descargara el secreto nada más cargarse, la vista previa lo quemaría antes de que lo viera el destinatario."
+    },
+    "recover": {
+      "q": "¿Se puede recuperar un secreto después de abrirlo?",
+      "a": "No. El servidor lo borra al enviarlo, y la única copia está en la pestaña del navegador que lo abrió."
+    },
+    "delete": {
+      "q": "¿Puedo borrar un secreto antes de que nadie lo abra?",
+      "a": "Abre el enlace tú mismo. Al leerlo se borra del servidor, y el destinatario lo encontrará desaparecido."
+    },
+    "files": {
+      "q": "¿Qué archivos puedo enviar?",
+      "a": "Cualquier tipo de archivo, hasta el límite de tamaño de este servidor. Las imágenes PNG, JPEG, GIF y WebP se muestran en la página, y cualquier archivo se puede descargar."
+    },
+    "cli": {
+      "q": "¿Puedo usarlo desde una terminal o un script?",
+      "a": "Sí. La herramienta de línea de comandos embrr crea y abre los mismos enlaces y funciona con este servidor."
+    }
+  },
+  "cta": "Compartir un secreto"
+}

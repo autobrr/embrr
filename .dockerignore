@@ -1,0 +1,7 @@
+# Keeps the build context small and free of host builds. web/dist stays: the Go stage mounts the
+# web build over it.
+.git
+.task
+bin/
+dist/
+web/node_modules

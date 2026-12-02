@@ -19,13 +19,56 @@ on:
 env:
   REGISTRY: ghcr.io
   REGISTRY_IMAGE: ghcr.io/${{ github.repository }}
+  NODE_VERSION: '24'
 
 permissions:
   contents: read
 
 jobs:
+  web:
+    name: Web
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+          cache-dependency-path: 'web/pnpm-lock.yaml'
+
+      - name: Install dependencies
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        working-directory: web
+        run: pnpm lint
+
+      - name: Test
+        working-directory: web
+        run: pnpm test
+
+      - name: Build
+        working-directory: web
+        run: pnpm build
+
+      - name: Save web production build to cache
+        uses: actions/cache/save@v6
+        with:
+          path: web/dist
+          key: web-dist-${{ github.sha }}
+
   test:
     name: Test
+    needs: [ web ]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -51,6 +94,13 @@ jobs:
       - name: Test
         run: go test -race ./...
 
+      - name: Restore web production build from cache
+        uses: actions/cache/restore@v6
+        with:
+          path: web/dist
+          key: web-dist-${{ github.sha }}
+          fail-on-cache-miss: true
+
       - name: Build
         run: go build -o bin/embrr-server ./cmd/embrr-server
 
@@ -73,6 +123,14 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      # GoReleaser builds the binaries with go build, which embeds web/dist as it is.
+      - name: Restore web production build from cache
+        uses: actions/cache/restore@v6
+        with:
+          path: web/dist
+          key: web-dist-${{ github.sha }}
+          fail-on-cache-miss: true
+
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@v7
         with:
@@ -82,6 +140,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  # The Dockerfile builds the web client in its own stage, so the image needs no cached web/dist.
   docker:
     name: Build Docker image
     needs: [ test ]

@@ -30,8 +30,9 @@ tasks:
       - go mod download
 
   build:
-    desc: Build every binary into bin/
+    desc: Build the web client, then every binary into bin/
     cmds:
+      - task: web:build
       - task: build:server
 
   build:server:
@@ -39,6 +40,55 @@ tasks:
     deps: [deps]
     cmds:
       - go build -ldflags "{{.LDFLAGS}}" -o {{.BINDIR}}/embrr-server ./cmd/embrr-server
+
+  web:install:
+    desc: Install the web client's dependencies
+    dir: web
+    sources:
+      - package.json
+      - pnpm-lock.yaml
+    cmds:
+      - pnpm install --frozen-lockfile
+
+  web:dev:
+    desc: Serve the web client on 5173, with the API proxied to the server on 7478
+    deps: [web:install]
+    dir: web
+    cmds:
+      - pnpm dev
+
+  # build:server embeds whatever web/dist holds, so a server built without this step serves a
+  # placeholder page.
+  web:build:
+    desc: Build the web client into web/dist, which the server binary embeds
+    deps: [web:install]
+    dir: web
+    sources:
+      - index.html
+      - public/**/*
+      - src/**/*
+      - package.json
+      - pnpm-lock.yaml
+      - tsconfig*.json
+      - vite.config.ts
+    generates:
+      - dist/index.html
+    cmds:
+      - pnpm build
+
+  web:lint:
+    desc: Lint the web client
+    deps: [web:install]
+    dir: web
+    cmds:
+      - pnpm lint
+
+  web:test:
+    desc: Run the web client's tests
+    deps: [web:install]
+    dir: web
+    cmds:
+      - pnpm test
 
   run:
     desc: Run the server with config.toml
