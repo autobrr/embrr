@@ -1,9 +1,18 @@
 import type { Design } from "./types";
 
-// A design is a folder here that nothing outside it imports, plus its line below, its stylesheet
-// in designs.css and its locale namespace if it has one. Deleting those removes the design.
+const ember = () => import("./ember");
+
+// ember ships with a few slight variations of itself while one is being picked. A variation is
+// ember with some of its tokens and rules overridden in ember/variants.css. Its name carries the
+// words that stylesheet looks for, so "ember-coal-crisp" is both at once, and a new mix is one
+// line here. Deleting a line here and the blocks no name uses there removes a variation.
 export const DESIGNS = {
-  ember: () => import("./ember"),
+  ember,
+  "ember-coal": ember,
+  "ember-amber": ember,
+  "ember-crisp": ember,
+  "ember-plain": ember,
+  "ember-split": ember,
 } satisfies Record<string, () => Promise<{ design: Design }>>;
 
 export type DesignName = keyof typeof DESIGNS;

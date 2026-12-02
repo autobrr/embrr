@@ -21,7 +21,7 @@
   }
 
   // The store checks the name against the designs that exist and corrects a wrong one.
-  if (design && /^[a-z]+$/.test(design)) {
+  if (design && /^[a-z-]+$/.test(design)) {
     document.documentElement.setAttribute("data-design", design);
   }
 })();

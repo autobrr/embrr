@@ -1,6 +1,7 @@
-/* ember: a warm orange on charcoal, in soft cards. The design the app started with. */
+/* ember: a warm orange on charcoal, in soft cards. The design the app started with. Its rules
+   apply to every name that starts with "ember", so that variants.css can override them by name. */
 
-:root[data-design="ember"] {
+:root[data-design^="ember"] {
   color-scheme: light;
 
   --canvas: #faf6f2;
@@ -21,10 +22,11 @@
   --ok-soft: #e6f4ec;
 
   --ember-glow: rgb(234 88 12 / 0.12);
+  --ember-pulse: rgb(251 122 38 / 0.45);
   --ember-ash: #a8a29e;
 }
 
-:root[data-design="ember"].dark {
+:root[data-design^="ember"].dark {
   color-scheme: dark;
 
   --canvas: #151210;
@@ -45,6 +47,7 @@
   --ok-soft: rgb(110 210 150 / 0.10);
 
   --ember-glow: rgb(251 122 38 / 0.10);
+  --ember-selection: rgb(251 122 38 / 0.35);
   --ember-ash: #6f6762;
 }
 
@@ -54,23 +57,23 @@
 
 @layer base {
   /* One soft glow at the top of the page, the ember's light. */
-  :root[data-design="ember"] body {
+  :root[data-design^="ember"] body {
     background-image: radial-gradient(56rem 26rem at 50% -8rem, var(--ember-glow), transparent 70%);
     background-repeat: no-repeat;
   }
 
-  :root[data-design="ember"].dark ::selection {
-    background: rgb(251 122 38 / 0.35);
+  :root[data-design^="ember"].dark ::selection {
+    background: var(--ember-selection);
   }
 }
 
 /* The ember breathes once when a link is sealed. */
 @keyframes ember-glow {
   0% {
-    box-shadow: 0 0 0 0 rgb(251 122 38 / 0.45);
+    box-shadow: 0 0 0 0 var(--ember-pulse);
   }
   100% {
-    box-shadow: 0 0 0 18px rgb(251 122 38 / 0);
+    box-shadow: 0 0 0 18px transparent;
   }
 }
 

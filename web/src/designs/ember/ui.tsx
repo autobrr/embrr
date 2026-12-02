@@ -123,10 +123,10 @@ interface StatePanelProps {
 
 // StatePanel is a screen of one state: an icon, a heading, a few lines and what to do next.
 export const StatePanel = ({ icon, title, children, actions, tone = "ember" }: StatePanelProps) => (
-  <div className="flex flex-col items-center px-2 py-4 text-center">
+  <div className="ember-state flex flex-col items-center px-2 py-4 text-center">
     <div
       className={classNames(
-        "mb-5 flex size-14 items-center justify-center rounded-2xl",
+        "ember-tile mb-5 flex size-14 items-center justify-center rounded-2xl",
         tone === "ember" && "bg-accent-soft text-accent",
         tone === "muted" && "bg-surface-2 text-ink-3",
         tone === "danger" && "bg-danger-soft text-danger"
@@ -136,6 +136,6 @@ export const StatePanel = ({ icon, title, children, actions, tone = "ember" }: S
     </div>
     <h1 tabIndex={-1} className="text-balance text-2xl font-semibold tracking-tight text-ink focus:outline-none">{title}</h1>
     {children && <div className="mt-3 max-w-md space-y-3 text-pretty text-[15px] leading-relaxed text-ink-2">{children}</div>}
-    {actions && <div className="mt-7 flex w-full flex-col items-center justify-center gap-3 sm:flex-row">{actions}</div>}
+    {actions && <div className="ember-state-actions mt-7 flex w-full flex-col items-center justify-center gap-3 sm:flex-row">{actions}</div>}
   </div>
 );

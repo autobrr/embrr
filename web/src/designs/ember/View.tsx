@@ -140,7 +140,7 @@ function Revealed({ envelope }: RevealedProps) {
     <>
       <div className={classNames(CARD, "p-5 sm:p-8")}>
         <div className="flex items-start gap-4">
-          <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-surface-2">
+          <div className="ember-tile flex size-12 shrink-0 items-center justify-center rounded-2xl bg-surface-2">
             <BurnMark burning className="size-7 overflow-visible"/>
           </div>
           <div className="min-w-0">
@@ -166,7 +166,7 @@ function Revealed({ envelope }: RevealedProps) {
         </Notice>
       </div>
 
-      <div className="mt-6 flex justify-center">
+      <div className="ember-after mt-6 flex justify-center">
         <Link to="/" className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-ink-2 transition hover:bg-surface-2 hover:text-ink cursor-pointer">
           <Plus className="size-4" aria-hidden="true"/>
           {t("actions.newSecret")}
@@ -195,7 +195,7 @@ function FileCard({ file }: FileCardProps) {
         )}
         <div className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center">
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+            <div className="ember-tile-sm flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
               <FileIcon className="size-5" aria-hidden="true"/>
             </div>
             <div className="min-w-0">

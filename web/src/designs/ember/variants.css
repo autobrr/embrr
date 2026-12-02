@@ -1,0 +1,165 @@
+/* Slight variations of ember, kept while one is being picked. Each part below is one trait, and
+   it applies when its word is in the design's name, so a name can carry several:
+   "ember-coal-crisp" is both. Removing a trait is deleting its part here and the names that use
+   it in designs/registry.ts. Keeping one is moving its values into ember.css.
+
+   Rules that change a component are not in a layer, because they have to win over the utilities
+   the component is written in. They hang on the "ember-" hook classes, which ember.css leaves
+   alone. */
+
+/* amber: the accent moves from orange to amber. In the light theme the button turns bright with
+   dark text, where ember's is deep with white text. */
+:root[data-design*="amber"] {
+  --accent: #a15c07;
+  --accent-strong: #f5a524;
+  --accent-ink: #2a1700;
+  --accent-soft: #fbefd6;
+
+  --ember-glow: rgb(245 165 36 / 0.16);
+  --ember-pulse: rgb(245 165 36 / 0.5);
+}
+
+:root[data-design*="amber"].dark {
+  --accent: #fbbf4d;
+  --accent-strong: #f5a524;
+  --accent-ink: #2a1700;
+  --accent-soft: rgb(245 165 36 / 0.12);
+
+  --ember-glow: rgb(245 165 36 / 0.09);
+  --ember-selection: rgb(245 165 36 / 0.35);
+}
+
+/* coal: neutral greys in place of the warm ones, and no glow at the top of the page. The accent
+   is the only colour left. This part comes after amber so that the two together have no glow. */
+:root[data-design*="coal"] {
+  --canvas: #fafafa;
+  --surface: #ffffff;
+  --surface-2: #f4f4f5;
+  --line: #e4e4e7;
+  --line-strong: #d1d1d6;
+  --ink: #18181b;
+  --ink-2: #52525b;
+  --ink-3: #71717a;
+
+  --ember-glow: transparent;
+  --ember-ash: #a1a1aa;
+}
+
+:root[data-design*="coal"].dark {
+  --canvas: #101012;
+  --surface: #18181b;
+  --surface-2: #202024;
+  --line: #2b2b30;
+  --line-strong: #3f3f46;
+  --ink: #f4f4f5;
+  --ink-2: #b4b4bd;
+  --ink-3: #85858f;
+
+  --ember-glow: transparent;
+  --ember-ash: #6b6b73;
+}
+
+/* crisp: corners at half their radius and nothing raised. The radius utilities read these
+   variables, so every card, field and button follows. */
+:root[data-design*="crisp"] {
+  --radius-md: 0.1875rem;
+  --radius-lg: 0.25rem;
+  --radius-xl: 0.375rem;
+  --radius-2xl: 0.5rem;
+}
+
+:root[data-design*="crisp"] :is(.ember-card, .ember-button, .ember-choice) {
+  --tw-shadow: 0 0 #0000;
+}
+
+/* plain: no tinted square behind an icon, and text that starts at the edge and is not centred. */
+:root[data-design*="plain"] :is(.ember-tile, .ember-tile-sm) {
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: none;
+  animation: none;
+}
+
+/* A bare icon beside a heading sits on the heading's first line. */
+:root[data-design*="plain"] .ember-tile {
+  margin-top: 0.25rem;
+}
+
+:root[data-design*="plain"] .ember-state {
+  align-items: flex-start;
+  padding-inline: 0;
+  text-align: start;
+}
+
+:root[data-design*="plain"] .ember-state .ember-tile {
+  margin-top: 0;
+  margin-bottom: 1rem;
+}
+
+:root[data-design*="plain"] .ember-state-actions {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+:root[data-design*="plain"] :is(.ember-compose-head, .ember-compose-more) {
+  text-align: start;
+}
+
+:root[data-design*="plain"] .ember-compose-lead {
+  margin-inline: 0;
+}
+
+:root[data-design*="plain"] .ember-after {
+  justify-content: flex-start;
+}
+
+/* split: on a wide screen the create page says what it is on one side and has the form on the
+   other, in the width the header already takes. The form keeps most of the width, so that a long
+   line of a secret still fits. Below that it is ember as it was. */
+@media (min-width: 64rem) {
+  :root[data-design*="split"] .ember-compose {
+    display: grid;
+    grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas:
+      "head form"
+      "points form"
+      "more form";
+    column-gap: 4rem;
+    align-items: start;
+    max-width: 61rem;
+  }
+
+  :root[data-design*="split"] .ember-compose-head {
+    grid-area: head;
+    margin-top: 1.5rem;
+    margin-bottom: 2.5rem;
+    text-align: start;
+  }
+
+  :root[data-design*="split"] .ember-compose-lead {
+    margin-inline: 0;
+  }
+
+  :root[data-design*="split"] .ember-compose-form {
+    grid-area: form;
+  }
+
+  :root[data-design*="split"] .ember-compose-points {
+    grid-area: points;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+    margin-top: 0;
+  }
+
+  :root[data-design*="split"] .ember-compose-points > li {
+    flex-direction: row;
+    gap: 0.75rem;
+  }
+
+  :root[data-design*="split"] .ember-compose-more {
+    grid-area: more;
+    text-align: start;
+  }
+}

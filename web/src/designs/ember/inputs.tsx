@@ -40,7 +40,7 @@ export function FileField({ file, fileProps, dragging, maxBytes, disabled, onCle
 
     return (
       <div className="flex items-center gap-3 rounded-xl border border-line bg-surface-2 p-3">
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+        <div className="ember-tile-sm flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
           <Icon className="size-5" aria-hidden="true"/>
         </div>
         <div className="min-w-0 flex-1">
@@ -115,7 +115,7 @@ export function LifetimePicker({ options, value, onChange, disabled, format }: L
               onChange={() => onChange(seconds)}
               className="peer sr-only"
             />
-            <span className="flex h-9 items-center justify-center rounded-lg px-2 text-sm whitespace-nowrap text-ink-2 transition peer-checked:bg-surface peer-checked:font-semibold peer-checked:text-ink peer-checked:shadow-sm peer-checked:ring-1 peer-checked:ring-line-strong peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-accent hover:text-ink">
+            <span className="ember-choice flex h-9 items-center justify-center rounded-lg px-2 text-sm whitespace-nowrap text-ink-2 transition peer-checked:bg-surface peer-checked:font-semibold peer-checked:text-ink peer-checked:shadow-sm peer-checked:ring-1 peer-checked:ring-line-strong peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-accent hover:text-ink">
               {format(seconds)}
             </span>
           </label>

@@ -33,17 +33,17 @@ export function Compose({
   const lang = i18n.language;
 
   return (
-    <div className="mx-auto max-w-2xl">
-      <div className="mb-8 text-center sm:mb-10">
+    <div className="ember-compose mx-auto max-w-2xl">
+      <div className="ember-compose-head mb-8 text-center sm:mb-10">
         <h1 tabIndex={-1} className="text-balance text-3xl font-semibold tracking-tight text-ink focus:outline-none sm:text-4xl">{t("title")}</h1>
-        <p className="mx-auto mt-3 max-w-lg text-pretty text-[15px] leading-relaxed text-ink-2 sm:text-base">{t("lead")}</p>
+        <p className="ember-compose-lead mx-auto mt-3 max-w-lg text-pretty text-[15px] leading-relaxed text-ink-2 sm:text-base">{t("lead")}</p>
       </div>
 
       <form
         onSubmit={onSubmit}
         {...dropProps}
         aria-busy={busy}
-        className={classNames(CARD, "space-y-6 p-5 transition sm:p-7", dragging && "border-accent ring-4 ring-accent/15")}
+        className={classNames(CARD, "ember-compose-form space-y-6 p-5 transition sm:p-7", dragging && "border-accent ring-4 ring-accent/15")}
       >
         <div>
           <div className="mb-2 flex items-baseline justify-between gap-3">
@@ -92,12 +92,12 @@ export function Compose({
         </div>
       </form>
 
-      <ul className="mt-8 grid gap-4 text-sm text-ink-2 sm:grid-cols-3">
+      <ul className="ember-compose-points mt-8 grid gap-4 text-sm text-ink-2 sm:grid-cols-3">
         <Point icon={<ShieldCheck className="size-4" aria-hidden="true"/>} title={t("points.encrypted.title")} body={t("points.encrypted.body")}/>
         <Point icon={<EyeOff className="size-4" aria-hidden="true"/>} title={t("points.once.title")} body={t("points.once.body")}/>
         <Point icon={<Timer className="size-4" aria-hidden="true"/>} title={t("points.expires.title")} body={t("points.expires.body", { max: formatDuration(appConfig.ttl.max, lang) })}/>
       </ul>
-      <p className="mt-6 text-center text-sm">
+      <p className="ember-compose-more mt-6 text-center text-sm">
         <Link to="/how-it-works" className={classNames(LINK, "inline-flex items-center gap-1")}>
           {t("points.more")}
           <ArrowRight className="size-3.5 rtl:-scale-x-100" aria-hidden="true"/>
@@ -115,7 +115,7 @@ interface PointProps {
 
 const Point = ({ icon, title, body }: PointProps) => (
   <li className="flex gap-3 sm:flex-col sm:gap-2">
-    <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">{icon}</span>
+    <span className="ember-tile-sm mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">{icon}</span>
     <span>
       <span className="block font-medium text-ink">{title}</span>
       <span className="text-ink-3">{body}</span>
@@ -131,7 +131,7 @@ export function Sealed({ link, expiresAt, linkProps, canShare, onShare, onReset 
     <div className="mx-auto max-w-2xl">
       <div className={classNames(CARD, "p-5 sm:p-8")}>
         <div className="flex items-start gap-4">
-          <div className="ember-glow flex size-12 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+          <div className="ember-tile ember-glow flex size-12 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-accent">
             <Flame className="size-6" aria-hidden="true"/>
           </div>
           <div className="min-w-0">
@@ -186,7 +186,7 @@ export function Sealed({ link, expiresAt, linkProps, canShare, onShare, onReset 
         </Notice>
       </div>
 
-      <div className="mt-6 flex justify-center">
+      <div className="ember-after mt-6 flex justify-center">
         <button type="button" onClick={onReset} className={BUTTON_GHOST}>
           <Plus className="size-4" aria-hidden="true"/>
           {t("sealed.another")}
