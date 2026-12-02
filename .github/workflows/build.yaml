@@ -119,6 +119,15 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The attest job signs the archives through GitHub's artifact attestations, which a private
+      # repository on the Free plan cannot use. Failing here stops GoReleaser from publishing a
+      # release that the attest job then cannot attest.
+      - name: Require a public repository
+        if: github.event.repository.visibility != 'public'
+        run: |
+          echo "::error::Artifact attestations need a public repository on this plan; make the repository public before tagging a release."
+          exit 1
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -149,6 +158,43 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload release archives
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-archives
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/checksums.txt
+          if-no-files-found: error
+          retention-days: 1
+
+  # A job of its own, so the OIDC token that signs the attestation is never available to
+  # GoReleaser, and the signing step cannot write to the release.
+  attest:
+    name: Attest release archives
+    needs: [ release ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download release archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-archives
+          path: dist
+
+      # Verify a download with: gh attestation verify <file> --repo autobrr/embrr
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/checksums.txt
 
   # The Dockerfile builds the web client in its own stage, so the image needs no web-dist artifact.
   docker:
@@ -208,4 +254,7 @@ jobs:
             REVISION=${{ fromJSON(steps.meta.outputs.json).labels['org.opencontainers.image.revision'] }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-          provenance: false
+          # BuildKit attaches the SLSA provenance and an SPDX SBOM to the image index; read them with
+          # docker buildx imagetools inspect --format '{{ json .Provenance }}' and '{{ json .SBOM }}'.
+          provenance: mode=max
+          sbom: true
