@@ -108,6 +108,12 @@
   .dark ::selection {
     background: rgb(251 122 38 / 0.35);
   }
+
+  /* An empty dir="auto" field resolves to left to right, which would put an Arabic placeholder on
+     the wrong side. */
+  textarea:placeholder-shown {
+    direction: inherit;
+  }
 }
 
 /* The ember breathes once when a link is sealed. */
