@@ -1,6 +1,12 @@
+# Each base image is pinned by digest, and Dependabot moves the digests. The digest of a
+# multi-platform image names its index, so it pins every platform at once.
+#
 # The web build is the same on every platform, so it runs once, on the builder's.
-FROM --platform=$BUILDPLATFORM node:24-alpine AS web-builder
+FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c AS web-builder
 
+# The first pnpm call below makes Corepack download the pnpm in packageManager and check it against
+# the hash there. That package then downloads its native binary and checks npm's registry
+# signature on it.
 RUN corepack enable
 
 WORKDIR /src/web
@@ -13,7 +19,7 @@ COPY web/ ./
 COPY pkg/secret/testdata/vectors.json /src/pkg/secret/testdata/vectors.json
 RUN pnpm build
 
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine3.24 AS app-builder
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS app-builder
 
 RUN apk add --no-cache git tzdata
 
@@ -40,7 +46,7 @@ RUN --network=none --mount=target=. \
       -X github.com/autobrr/embrr/internal/buildinfo.Date=${BUILDTIME}" \
       -o /out/bin/embrr-server ./cmd/embrr-server
 
-FROM alpine:3.24 AS runner
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS runner
 
 LABEL org.opencontainers.image.source="https://github.com/autobrr/embrr"
 LABEL org.opencontainers.image.base.name="alpine:3.24"
