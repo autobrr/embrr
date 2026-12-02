@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"io"
+	"math"
 	"path/filepath"
 	"strings"
 	"time"
@@ -42,10 +43,11 @@ the path is printed, because the secret cannot be fetched again.`
 const notFoundMessage = "secret not found: it was already viewed, it expired, or the key in the link is wrong"
 
 type viewOptions struct {
-	output string
-	force  bool
-	peek   bool
-	asJSON bool
+	output  string
+	force   bool
+	peek    bool
+	asJSON  bool
+	maxSize sizeFlag
 }
 
 type viewFile struct {
@@ -76,12 +78,13 @@ func (a *App) commandView() *cobra.Command {
 		Args:    maxArgs(1),
 	}
 
-	opts := &viewOptions{}
+	opts := &viewOptions{maxSize: client.DefaultMaxResponse}
 
 	command.Flags().StringVarP(&opts.output, "output", "o", "", "where to save a file: a directory, a path, or - for stdout (then text goes to stderr)")
 	command.Flags().BoolVar(&opts.force, "force", false, "overwrite an existing file instead of numbering the new one")
 	command.Flags().BoolVar(&opts.peek, "peek", false, "only check that the secret is there and when it expires, without consuming it")
 	command.Flags().BoolVar(&opts.asJSON, "json", false, "print the result as one JSON object")
+	command.Flags().Var(&opts.maxSize, "max-size", "the largest secret to download, like 64MiB or 1GiB")
 
 	command.RunE = func(cmd *cobra.Command, args []string) error {
 		return a.runView(cmd.Context(), args, opts)
@@ -107,7 +110,11 @@ func (a *App) runView(ctx context.Context, args []string, opts *viewOptions) err
 		return a.runPeek(ctx, api, link, opts)
 	}
 
-	blob, _, err := api.Take(ctx, link.ID, token, 0)
+	blob, _, err := api.Take(ctx, link.ID, token, int64(opts.maxSize))
+	if errors.Is(err, client.ErrTooLarge) {
+		return errors.Errorf("the secret is larger than %s, the limit --max-size sets, and the server has deleted it", opts.maxSize)
+	}
+
 	if err != nil {
 		return viewError(err)
 	}
@@ -125,6 +132,36 @@ func (a *App) runView(ctx context.Context, args []string, opts *viewOptions) err
 	}
 
 	return a.deliver(opts, envelope)
+}
+
+// sizeFlag is a size in bytes written the way the server config writes one: 64MiB, 1GB, 1048576.
+type sizeFlag int64
+
+func (s *sizeFlag) Set(value string) error {
+	n, err := humanize.ParseBytes(strings.TrimSpace(value))
+	if err != nil {
+		return errors.Errorf("invalid size '%s', use a size like 64MiB", value)
+	}
+
+	if n == 0 {
+		return errors.Errorf("invalid size '%s', it must be more than 0", value)
+	}
+
+	if n > math.MaxInt64 {
+		return errors.Errorf("invalid size '%s', it is too large", value)
+	}
+
+	*s = sizeFlag(n)
+
+	return nil
+}
+
+func (s sizeFlag) String() string {
+	return humanize.IBytes(uint64(s))
+}
+
+func (s sizeFlag) Type() string {
+	return "size"
 }
 
 func (a *App) readLink(args []string) (*secret.Link, error) {

@@ -371,3 +371,34 @@ func TestE2E_HumanOutputOnTerminal(t *testing.T) {
 	require.Equal(t, ExitOK, viewed.code, viewed.err)
 	assert.Equal(t, "x\n", viewed.out)
 }
+
+func TestE2E_MaxSize(t *testing.T) {
+	ts := startServer(t, "/")
+	h := newHarness(t)
+
+	src := filepath.Join(t.TempDir(), "big.bin")
+	require.NoError(t, os.WriteFile(src, make([]byte, 2000), 0o600))
+
+	t.Run("over the limit", func(t *testing.T) {
+		created := h.create(ts.URL, "", "--file", src, "--quiet")
+		require.Equal(t, ExitOK, created.code, created.err)
+
+		t.Chdir(t.TempDir())
+
+		viewed := h.run("", "view", "--max-size", "1KiB", strings.TrimSpace(created.out))
+		assert.Equal(t, ExitError, viewed.code)
+		assert.Contains(t, viewed.err, "larger than 1.0 KiB")
+		assert.Contains(t, viewed.err, "--max-size")
+	})
+
+	t.Run("within the limit", func(t *testing.T) {
+		created := h.create(ts.URL, "", "--file", src, "--quiet")
+		require.Equal(t, ExitOK, created.code, created.err)
+
+		t.Chdir(t.TempDir())
+
+		viewed := h.run("", "view", "--max-size", "4kb", strings.TrimSpace(created.out))
+		require.Equal(t, ExitOK, viewed.code, viewed.err)
+		assert.FileExists(t, "big.bin")
+	})
+}

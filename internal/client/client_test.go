@@ -4,6 +4,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -126,7 +128,7 @@ func TestClient_TakeIsCapped(t *testing.T) {
 			c := New(srv.URL, "dev")
 
 			_, _, err := c.Take(t.Context(), "Kx7mP2nQa81Z", token, 49)
-			require.Error(t, err)
+			require.ErrorIs(t, err, ErrTooLarge)
 
 			blob, _, err := c.Take(t.Context(), "Kx7mP2nQa81Z", token, 50)
 			require.NoError(t, err)
@@ -178,4 +180,40 @@ func TestClient_ErrorTextIsCleaned(t *testing.T) {
 			assert.Equal(t, tt.want, apiErr.Message)
 		})
 	}
+}
+
+func TestClient_TakeDefaultLimit(t *testing.T) {
+	assert.Equal(t, 256<<20, DefaultMaxResponse)
+
+	var length int64
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The announced length is a lie, only a few bytes follow before the connection closes.
+		w.Header().Set("Content-Length", strconv.FormatInt(length, 10))
+		io.WriteString(w, "short")
+	}))
+	defer srv.Close()
+
+	token := secret.NewKey().AccessToken()
+	c := New(srv.URL, "dev")
+
+	t.Run("announced over the limit", func(t *testing.T) {
+		length = DefaultMaxResponse + 1
+
+		_, _, err := c.Take(t.Context(), "Kx7mP2nQa81Z", token, 0)
+		require.ErrorIs(t, err, ErrTooLarge)
+	})
+
+	t.Run("announced length is not allocated up front", func(t *testing.T) {
+		length = DefaultMaxResponse
+
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+
+		_, _, err := c.Take(t.Context(), "Kx7mP2nQa81Z", token, 0)
+		require.Error(t, err)
+
+		runtime.ReadMemStats(&after)
+		assert.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(16<<20), "allocated for bytes that never came")
+	})
 }

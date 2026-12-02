@@ -24,9 +24,9 @@ const (
 	headerToken     = "X-Embrr-Token"
 	headerExpiresAt = "X-Embrr-Expires-At"
 
-	// DefaultMaxResponse bounds a download when the server's limit is not known. It is far above
-	// any server's default, and only keeps a broken or hostile server from filling memory.
-	DefaultMaxResponse = 1 << 30
+	// DefaultMaxResponse bounds a download when the caller sets no limit. It is far above a server's
+	// default limit, and keeps a broken or hostile server, which a link can name, from filling memory.
+	DefaultMaxResponse = 256 << 20
 
 	// maxErrorBody bounds how much of an error response is read.
 	maxErrorBody = 64 << 10
@@ -35,9 +35,13 @@ const (
 	maxErrorMessage = 200
 )
 
-// ErrNotFound is a secret that is gone, expired or asked for with the wrong token. The server
-// answers all three the same.
-var ErrNotFound = errors.New("secret not found")
+var (
+	// ErrNotFound is a secret that is gone, expired or asked for with the wrong token. The server
+	// answers all three the same.
+	ErrNotFound = errors.New("secret not found")
+	// ErrTooLarge is a secret larger than the limit Take was given.
+	ErrTooLarge = errors.New("secret is larger than the limit")
+)
 
 // APIError is an error answer of the server.
 type APIError struct {
@@ -185,24 +189,20 @@ func (c *Client) Take(ctx context.Context, id string, token secret.Token, maxSiz
 	}
 
 	if resp.ContentLength > maxSize {
-		return nil, time.Time{}, errors.Errorf("the secret is larger than %d bytes", maxSize)
+		return nil, time.Time{}, ErrTooLarge
 	}
 
-	var buf bytes.Buffer
-	if resp.ContentLength > 0 {
-		buf.Grow(int(resp.ContentLength))
-	}
-
-	n, err := buf.ReadFrom(io.LimitReader(resp.Body, maxSize+1))
+	// Memory grows with the bytes that arrive, not with the Content-Length the server announces.
+	blob, err := io.ReadAll(io.LimitReader(resp.Body, maxSize+1))
 	if err != nil {
 		return nil, time.Time{}, errors.Wrap(err, "could not read the secret")
 	}
 
-	if n > maxSize {
-		return nil, time.Time{}, errors.Errorf("the secret is larger than %d bytes", maxSize)
+	if int64(len(blob)) > maxSize {
+		return nil, time.Time{}, ErrTooLarge
 	}
 
-	return buf.Bytes(), parseExpiresAt(resp), nil
+	return blob, parseExpiresAt(resp), nil
 }
 
 func (c *Client) withToken(h http.Header, token secret.Token) http.Header {

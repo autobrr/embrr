@@ -87,6 +87,8 @@ func TestUsageErrors(t *testing.T) {
 		{name: "view with a bad id", args: []string{"view", ts.URL + "/s/short#" + strings.Repeat("A", 43)}, want: "invalid secret id"},
 		{name: "view with two links", args: []string{"view", "a", "b"}, want: "too many arguments"},
 		{name: "view with json and stdout", args: []string{"view", "--json", "-o", "-", "x"}, want: "pick one"},
+		{name: "view with a bad max size", args: []string{"view", "--max-size", "lots", "x"}, want: "invalid size 'lots'"},
+		{name: "view with a zero max size", args: []string{"view", "--max-size", "0", "x"}, want: "more than 0"},
 		{name: "missing explicit config", args: []string{"create", "--config", "/nonexistent/c.toml", "--text", "x"}, want: "could not read config file"},
 	}
 
