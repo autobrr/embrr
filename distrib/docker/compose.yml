@@ -7,8 +7,11 @@ services:
     # read-only. Without one, the defaults and the env vars below apply.
     volumes:
       - ./config:/config:ro
+    # embrr speaks plain HTTP, and browsers only encrypt on HTTPS or localhost.
+    # Published on 127.0.0.1 only, for a reverse proxy with TLS on this host.
+    # Put the proxy in this compose network instead to drop the port entirely.
     ports:
-      - "7478:7478"
+      - "127.0.0.1:7478:7478"
     restart: unless-stopped
     read_only: true
     environment:
@@ -34,5 +37,7 @@ services:
 #    # No persistence: a secret is short-lived and the list of secrets is
 #    # nothing worth keeping on disk. Enable it with --save if restarts of
 #    # Redis itself should keep secrets too.
-#    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+#    # noeviction makes a full Redis refuse new secrets. An evicting policy
+#    # would delete other people's unread secrets to make room instead.
+#    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction"]
 #    restart: unless-stopped
