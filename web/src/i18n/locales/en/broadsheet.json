@@ -1,9 +1,0 @@
-{
-  "status": {
-    "sealed": "Sealed",
-    "waiting": "Unopened",
-    "revealed": "Opened",
-    "gone": "Gone",
-    "error": "Error"
-  }
-}

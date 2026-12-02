@@ -8,13 +8,6 @@ import common from "./locales/en/common.json";
 import create from "./locales/en/create.json";
 import view from "./locales/en/view.json";
 
-// A design may add words of its own, in a namespace named after it.
-import broadsheet from "./locales/en/broadsheet.json";
-import burn from "./locales/en/burn.json";
-import paper from "./locales/en/paper.json";
-import schematic from "./locales/en/schematic.json";
-import tty from "./locales/en/tty.json";
-
 export const LANGUAGES = [
   { code: "en", name: "English" },
   { code: "zh", name: "中文" },
@@ -32,7 +25,7 @@ const LANGUAGE_STORAGE_KEY = "embrr-language";
 
 // English is the fallback for any key another language lacks, so every visitor needs it and it
 // ships in the main bundle.
-const en = { about, cli, common, create, view, broadsheet, burn, paper, schematic, tty };
+const en = { about, cli, common, create, view };
 
 // Every other language is a chunk per namespace, loaded when the language is picked.
 const localeChunks = import.meta.glob<ResourceKey>(

@@ -1,15 +1,9 @@
 import type { Design } from "./types";
 
-// Six designs ship in one build while one is being picked. Each is a folder here that nothing
-// outside it imports, plus its line below, its stylesheet in designs.css and its locale namespace.
-// Deleting those removes the design.
+// A design is a folder here that nothing outside it imports, plus its line below, its stylesheet
+// in designs.css and its locale namespace if it has one. Deleting those removes the design.
 export const DESIGNS = {
   ember: () => import("./ember"),
-  broadsheet: () => import("./broadsheet"),
-  tty: () => import("./tty"),
-  paper: () => import("./paper"),
-  burn: () => import("./burn"),
-  schematic: () => import("./schematic"),
 } satisfies Record<string, () => Promise<{ design: Design }>>;
 
 export type DesignName = keyof typeof DESIGNS;

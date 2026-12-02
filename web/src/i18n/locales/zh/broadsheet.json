@@ -1,9 +1,0 @@
-{
-  "status": {
-    "sealed": "已封存",
-    "waiting": "尚未打开",
-    "revealed": "已打开",
-    "gone": "已不存在",
-    "error": "错误"
-  }
-}
