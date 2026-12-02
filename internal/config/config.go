@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/autobrr/embrr/pkg/secret"
+
 	"github.com/dustin/go-humanize"
 	"github.com/knadh/koanf"
 	"github.com/knadh/koanf/parsers/toml"
@@ -20,6 +22,10 @@ import (
 
 // EnvVarPrefix starts every env var in envVars.
 const EnvVarPrefix = "EMBRR__"
+
+// MaxRedisSecretSize is the largest limits.maxSecretSize the redis store holds: a Redis string
+// takes 512 MiB, less the 56 byte header the store keeps in front of the blob.
+const MaxRedisSecretSize = 512<<20 - 56
 
 // MinTTL is the shortest lifetime a secret can be given. It is fixed, since a shorter one would
 // expire before a person could open the link.
@@ -274,8 +280,13 @@ func (c *Config) validate() error {
 		return errors.New("http.shutdownTimeout must be at least 1s")
 	}
 
-	if c.Limits.MaxSecretSize <= 0 {
-		return errors.New("limits.maxSecretSize must be larger than 0")
+	if err := validLogLevel(c.Logs.Level); err != nil {
+		return err
+	}
+
+	// A smaller limit refuses every secret, since no blob is smaller.
+	if c.Limits.MaxSecretSize < secret.MinBlobSize {
+		return errors.Errorf("limits.maxSecretSize must be at least %d bytes", secret.MinBlobSize)
 	}
 
 	if c.Limits.MaxTTL < MinTTL {
@@ -302,11 +313,37 @@ func (c *Config) validate() error {
 			return errors.New("storage.redis.url is required for storage.type redis")
 		}
 
+		if c.Limits.MaxSecretSize > MaxRedisSecretSize {
+			return errors.Errorf("limits.maxSecretSize (%s) must be at most %d bytes for storage.type redis", c.Limits.MaxSecretSize, MaxRedisSecretSize)
+		}
+
 	default:
 		return errors.Errorf("invalid storage.type: '%s', use memory or redis", c.Storage.Type)
 	}
 
 	return nil
+}
+
+// SetLogLevel sets logs.level, as the --log-level flag does, and refuses an unknown level.
+func (c *Config) SetLogLevel(level string) error {
+	if err := validLogLevel(level); err != nil {
+		return err
+	}
+
+	c.Logs.Level = level
+
+	return nil
+}
+
+// validLogLevel accepts the levels the README lists, in any case. zerolog would take an unknown
+// level as info without a word.
+func validLogLevel(level string) error {
+	switch strings.ToLower(level) {
+	case "trace", "debug", "info", "warn", "error":
+		return nil
+	}
+
+	return errors.Errorf("invalid logs.level: '%s', use trace, debug, info, warn or error", level)
 }
 
 // rxpBaseURLSegment matches a path segment of unreserved URL characters (RFC 3986). Nothing escapes

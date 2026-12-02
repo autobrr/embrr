@@ -56,7 +56,7 @@ Settings come from the defaults, then the config file, then env vars. An env var
 | `storage.memory.maxSize` | `EMBRR__STORAGE_MEMORY_MAX_SIZE` | `512MiB` | Total size of all secrets in memory, plus 256 bytes per secret. At least `limits.maxSecretSize`. |
 | `storage.redis.url` | `EMBRR__STORAGE_REDIS_URL` | empty | `redis://` or `rediss://` URL, with password and database. Required for `redis`. |
 | `storage.redis.keyPrefix` | `EMBRR__STORAGE_REDIS_KEY_PREFIX` | `embrr:` | Prefix of every key embrr writes. |
-| `limits.maxSecretSize` | `EMBRR__LIMITS_MAX_SECRET_SIZE` | `26MiB` | Largest secret the server stores, after encryption. |
+| `limits.maxSecretSize` | `EMBRR__LIMITS_MAX_SECRET_SIZE` | `26MiB` | Largest secret the server stores, after encryption. With `redis`, at most 512 MiB less 56 bytes. |
 | `limits.defaultTTL` | `EMBRR__LIMITS_DEFAULT_TTL` | `24h` | Lifetime of a secret when the client sets none. |
 | `limits.maxTTL` | `EMBRR__LIMITS_MAX_TTL` | `168h` | Longest lifetime a client may set. |
 

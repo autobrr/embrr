@@ -50,7 +50,9 @@ func newRootCommand() *cobra.Command {
 		}
 
 		if logLevel != "" {
-			cfg.Logs.Level = logLevel
+			if err := cfg.SetLogLevel(logLevel); err != nil {
+				return errors.Wrap(err, "invalid --log-level")
+			}
 		}
 
 		ctx, cancel := shutdownContext(cmd.Context())

@@ -27,11 +27,11 @@ const (
 	claimSize  = 16
 	headerSize = hashSize + expirySize + claimSize
 
-	// MaxValueSize is the largest string Redis holds.
-	MaxValueSize = 512 << 20
+	// maxValueSize is the largest string Redis holds.
+	maxValueSize = 512 << 20
 
-	// MaxBlobSize is the largest blob that fits in a value next to the header.
-	MaxBlobSize = MaxValueSize - headerSize
+	// maxBlobSize is the largest blob that fits in a value next to the header.
+	maxBlobSize = maxValueSize - headerSize
 )
 
 const (

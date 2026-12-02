@@ -64,7 +64,8 @@ keyPrefix = "embrr:"
 
 [limits]
 # Largest stored secret, after encryption. Sizes take units like KB, MB, KiB,
-# MiB or a plain number of bytes.
+# MiB or a plain number of bytes. With storage.type redis, at most 512MiB less
+# 56 bytes, the largest string Redis holds.
 maxSecretSize = "26MiB"
 # Lifetime of a secret when the client asks for none, and the longest one it
 # may ask for. The shortest is always 1m. Use Go durations: 30m, 24h, 168h.

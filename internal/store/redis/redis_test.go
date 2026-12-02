@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/autobrr/embrr/internal/config"
 	"github.com/autobrr/embrr/internal/store"
 	"github.com/autobrr/embrr/internal/store/storetest"
 
@@ -274,4 +275,8 @@ func TestNew_Errors(t *testing.T) {
 
 	_, err = New(t.Context(), zerolog.Nop(), "redis://"+addr, "embrr:", testMaxSecretSize)
 	assert.Error(t, err, "nothing listening")
+}
+
+func TestMaxBlobSize(t *testing.T) {
+	assert.EqualValues(t, maxBlobSize, config.MaxRedisSecretSize, "config refuses a limit the store cannot hold")
 }

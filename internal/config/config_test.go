@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"maps"
 	"net/netip"
 	"os"
@@ -154,6 +155,9 @@ func TestNew_Invalid(t *testing.T) {
 		{name: "zero_shutdown_timeout", content: "[http]\nshutdownTimeout = \"0s\"\n"},
 		{name: "bad_shutdown_timeout", content: "[http]\nshutdownTimeout = \"soon\"\n"},
 		{name: "bad_toml", content: "[http\n"},
+		{name: "unknown_log_level", content: "[logs]\nlevel = \"verbose\"\n"},
+		{name: "secret_below_min_blob", content: "[limits]\nmaxSecretSize = 29\n"},
+		{name: "secret_above_redis_string", content: "[storage]\ntype = \"redis\"\n[storage.redis]\nurl = \"redis://localhost\"\n[limits]\nmaxSecretSize = \"512MiB\"\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -169,6 +173,22 @@ func TestNew_Invalid(t *testing.T) {
 	require.NoError(t, os.WriteFile(yaml, []byte("http:\n"), 0o600))
 	_, err = New(yaml)
 	assert.Error(t, err, "only toml")
+}
+
+func TestNew_RedisSecretSize(t *testing.T) {
+	cfg, err := New(writeConfig(t, fmt.Sprintf("[storage]\ntype = \"redis\"\n[storage.redis]\nurl = \"redis://localhost\"\n[limits]\nmaxSecretSize = %d\n", MaxRedisSecretSize)))
+	require.NoError(t, err)
+	assert.EqualValues(t, MaxRedisSecretSize, cfg.Limits.MaxSecretSize)
+}
+
+func TestConfig_SetLogLevel(t *testing.T) {
+	cfg := DefaultConfig()
+
+	require.NoError(t, cfg.SetLogLevel("DEBUG"))
+	assert.Equal(t, "DEBUG", cfg.Logs.Level)
+
+	assert.Error(t, cfg.SetLogLevel("verbose"))
+	assert.Equal(t, "DEBUG", cfg.Logs.Level, "an unknown level changes nothing")
 }
 
 func Test_normalizeBaseURL(t *testing.T) {
