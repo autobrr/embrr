@@ -49,7 +49,7 @@ func (app *App) Run(ctx context.Context) error {
 		Str("storage", string(app.cfg.Storage.Type)).
 		Msg("starting embrr")
 
-	st, err := openStore(ctx, app.log, app.cfg.Storage)
+	st, err := openStore(ctx, app.log, app.cfg.Storage, int64(app.cfg.Limits.MaxSecretSize))
 	if err != nil {
 		return err
 	}
@@ -105,7 +105,7 @@ func (app *App) Run(ctx context.Context) error {
 	return nil
 }
 
-func openStore(ctx context.Context, log zerolog.Logger, cfg config.Storage) (store.Store, error) {
+func openStore(ctx context.Context, log zerolog.Logger, cfg config.Storage, maxSecretSize int64) (store.Store, error) {
 	switch cfg.Type {
 	case config.StorageTypeMemory:
 		return memory.New(log, int64(cfg.Memory.MaxSize)), nil
@@ -114,7 +114,7 @@ func openStore(ctx context.Context, log zerolog.Logger, cfg config.Storage) (sto
 		connectCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
 
-		st, err := redis.New(connectCtx, log, cfg.Redis.URL, cfg.Redis.KeyPrefix)
+		st, err := redis.New(connectCtx, log, cfg.Redis.URL, cfg.Redis.KeyPrefix, maxSecretSize)
 		if err != nil {
 			return nil, errors.Wrap(err, "could not open redis store")
 		}

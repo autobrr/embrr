@@ -103,6 +103,30 @@ func Run(t *testing.T, newStore Factory) {
 		assert.Equal(t, []byte("blob for first"), got.Blob)
 	})
 
+	t.Run("store_again", func(t *testing.T) {
+		s, _ := setup(t)
+		secret := newSecret("token", time.Hour)
+
+		require.NoError(t, s.Store(t.Context(), "id0000000006", secret))
+		require.NoError(t, s.Store(t.Context(), "id0000000006", secret), "a retried store of the same secret")
+
+		got, err := s.Take(t.Context(), "id0000000006", hash("token"))
+		require.NoError(t, err)
+		assert.Equal(t, secret.Blob, got.Blob)
+
+		_, err = s.Take(t.Context(), "id0000000006", hash("token"))
+		assert.ErrorIs(t, err, store.ErrNotFound, "stored once")
+
+		// Another secret with the same token and expiry is not the same secret.
+		require.NoError(t, s.Store(t.Context(), "id0000000007", secret))
+
+		other := secret
+		other.Blob = []byte("another blob for token")
+
+		err = s.Store(t.Context(), "id0000000007", other)
+		assert.ErrorIs(t, err, store.ErrExists)
+	})
+
 	t.Run("expiry", func(t *testing.T) {
 		s, advance := setup(t)
 		require.NoError(t, s.Store(t.Context(), "id0000000004", newSecret("token", 2*time.Minute)))

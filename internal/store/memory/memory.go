@@ -3,6 +3,7 @@
 package memory
 
 import (
+	"bytes"
 	"context"
 	"crypto/subtle"
 	"sync"
@@ -70,6 +71,10 @@ func (s *Store) Store(_ context.Context, id string, secret store.Secret) error {
 
 	if e, ok := s.entries[id]; ok {
 		if !expired(e, now) {
+			if e.TokenHash == secret.TokenHash && e.ExpiresAt.Equal(secret.ExpiresAt) && bytes.Equal(e.Blob, secret.Blob) {
+				return nil
+			}
+
 			return store.ErrExists
 		}
 

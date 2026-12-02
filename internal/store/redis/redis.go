@@ -3,8 +3,12 @@
 package redis
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
+	"crypto/subtle"
 	"encoding/binary"
+	"strconv"
 	"time"
 
 	"github.com/autobrr/embrr/internal/store"
@@ -14,18 +18,42 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// A value is the token hash, the expiry in Unix milliseconds and the blob, in one string, so a
-// secret is written with one SET NX and read and deleted by one script.
+// A value is the token hash, the expiry in Unix milliseconds, the claim and the blob, in one string,
+// so a secret is written with one SET NX and every script touches one key, as Redis Cluster
+// requires. The claim is zero until a Take marks the secret as its own.
 const (
 	hashSize   = 32
 	expirySize = 8
-	headerSize = hashSize + expirySize
+	claimSize  = 16
+	headerSize = hashSize + expirySize + claimSize
+
+	// MaxValueSize is the largest string Redis holds.
+	MaxValueSize = 512 << 20
+
+	// MaxBlobSize is the largest blob that fits in a value next to the header.
+	MaxBlobSize = MaxValueSize - headerSize
+)
+
+const (
+	// defaultTimeout is the go-redis read and write timeout for a command that moves no blob.
+	defaultTimeout = 5 * time.Second
+
+	// minThroughput is the slowest link to Redis, in bytes per second, on which the largest blob
+	// still crosses within the timeouts New sets.
+	minThroughput = 1 << 20
+
+	// storedPrefixSize is how much of a stored blob Store compares to tell its own value from
+	// another secret's.
+	storedPrefixSize = 64
+
+	// minClaimGrace is the shortest time a claimed secret is kept for the Take that claimed it.
+	minClaimGrace = time.Minute
 )
 
 // The scripts compare the token hash over all 32 bytes without stopping at the first difference, as
-// crypto/subtle does, and do the same work for a missing key. The comparison has to run inside Redis
-// for the read and the delete to be one step, and it avoids the bit library, which not every Lua
-// that speaks the Redis protocol has.
+// crypto/subtle does, and do the same work for a missing key. The comparison runs inside Redis so
+// that a claim follows only a match, and it avoids the bit library, which not every Lua that speaks
+// the Redis protocol has.
 const compareHashLua = `
 local function matches(header, hash)
 	local diff = 0
@@ -34,31 +62,51 @@ local function matches(header, hash)
 			diff = 1
 		end
 	end
-	return diff == 0 and #header == 40 and #hash == 32
+	return diff == 0 and #header == 56 and #hash == 32
 end
+local unclaimed = string.rep("\0", 16)
 `
 
-// peekScript returns the header of the value when the token matches. It reads only the header, so
-// a large blob does not cross the wire.
+// peekScript returns the header of the value when the token matches and no Take has claimed it. It
+// reads only the header, so a large blob does not cross the wire.
 var peekScript = redis.NewScript(compareHashLua + `
-local header = redis.call("GETRANGE", KEYS[1], 0, 39)
-if not matches(header, ARGV[1]) then
+local header = redis.call("GETRANGE", KEYS[1], 0, 55)
+if not matches(header, ARGV[1]) or string.sub(header, 41, 56) ~= unclaimed then
 	return false
 end
 return header
 `)
 
-// takeScript returns the value and deletes it when the token matches. It compares on the header
-// first, so a wrong token costs what a missing key costs and never reads the blob. A wrong token
-// leaves the value.
-var takeScript = redis.NewScript(compareHashLua + `
-local header = redis.call("GETRANGE", KEYS[1], 0, 39)
+// claimScript marks the value as taken by the claim in ARGV[2] when the token matches, and returns
+// 1. It writes the claim in place and shortens the TTL to the grace in ARGV[3] milliseconds, never
+// lengthening it. Run again with the same claim, as go-redis does after a lost reply, it returns 1
+// again. Any other claim gets nil, as a wrong token does. It reads only the header, so a wrong token
+// costs what a missing key costs.
+var claimScript = redis.NewScript(compareHashLua + `
+local header = redis.call("GETRANGE", KEYS[1], 0, 55)
 if not matches(header, ARGV[1]) then
 	return false
 end
-local value = redis.call("GET", KEYS[1])
-redis.call("DEL", KEYS[1])
-return value
+local claim = string.sub(header, 41, 56)
+if claim == unclaimed then
+	redis.call("SETRANGE", KEYS[1], 40, ARGV[2])
+	local grace = tonumber(ARGV[3])
+	local ttl = redis.call("PTTL", KEYS[1])
+	if ttl < 0 or ttl > grace then
+		redis.call("PEXPIRE", KEYS[1], grace)
+	end
+elseif claim ~= ARGV[2] then
+	return false
+end
+return 1
+`)
+
+// deleteScript deletes the value when it still carries the claim in ARGV[1].
+var deleteScript = redis.NewScript(`
+if redis.call("GETRANGE", KEYS[1], 40, 55) == ARGV[1] then
+	return redis.call("DEL", KEYS[1])
+end
+return 0
 `)
 
 type Store struct {
@@ -66,23 +114,41 @@ type Store struct {
 
 	client *redis.Client
 	prefix string
+
+	// claimGrace is how long a claimed secret stays for the Take that claimed it.
+	claimGrace time.Duration
 }
 
 var _ store.Store = (*Store)(nil)
 
 // New connects to the Redis server at url, a redis:// or rediss:// URL, and checks that it
-// answers. Every key starts with prefix.
-func New(ctx context.Context, log zerolog.Logger, url, prefix string) (*Store, error) {
+// answers. Every key starts with prefix. maxSecretSize sets the read and write timeouts the URL
+// leaves unset, so the largest blob crosses a link of minThroughput in time.
+func New(ctx context.Context, log zerolog.Logger, url, prefix string, maxSecretSize int64) (*Store, error) {
 	opts, err := redis.ParseURL(url)
 	if err != nil {
 		// The parse error repeats the URL, password included, so it stays out of the message.
 		return nil, errors.New("could not parse redis url: use redis://[user:password@]host:port/db or rediss:// for TLS")
 	}
 
+	// go-redis gives a whole reply one read deadline, 5s by default, which a 26 MiB blob misses on
+	// a link slower than about 44 Mbit/s. Zero means the URL did not set it.
+	timeout := defaultTimeout + time.Duration(maxSecretSize/minThroughput)*time.Second
+	if opts.ReadTimeout == 0 {
+		opts.ReadTimeout = timeout
+	}
+
+	if opts.WriteTimeout == 0 {
+		opts.WriteTimeout = timeout
+	}
+
+	client := redis.NewClient(opts)
+
 	s := &Store{
-		log:    log.With().Str("module", "store").Str("store", "redis").Logger(),
-		client: redis.NewClient(opts),
-		prefix: prefix,
+		log:        log.With().Str("module", "store").Str("store", "redis").Logger(),
+		client:     client,
+		prefix:     prefix,
+		claimGrace: claimGrace(client.Options()),
 	}
 
 	if err := s.Ping(ctx); err != nil {
@@ -92,6 +158,16 @@ func New(ctx context.Context, log zerolog.Logger, url, prefix string) (*Store, e
 	}
 
 	return s, nil
+}
+
+// claimGrace outlasts every attempt go-redis makes to read a claimed value, so a slow reply that is
+// retried still finds it.
+func claimGrace(opts *redis.Options) time.Duration {
+	if opts.ReadTimeout <= 0 {
+		return minClaimGrace
+	}
+
+	return max(minClaimGrace, time.Duration(opts.MaxRetries+1)*opts.ReadTimeout)
 }
 
 func (s *Store) Store(ctx context.Context, id string, secret store.Secret) error {
@@ -104,6 +180,7 @@ func (s *Store) Store(ctx context.Context, id string, secret store.Secret) error
 	value := make([]byte, 0, headerSize+len(secret.Blob))
 	value = append(value, secret.TokenHash[:]...)
 	value = binary.BigEndian.AppendUint64(value, uint64(secret.ExpiresAt.UnixMilli()))
+	value = append(value, make([]byte, claimSize)...)
 	value = append(value, secret.Blob...)
 
 	ok, err := s.client.SetNX(ctx, s.key(id), value, ttl).Result()
@@ -111,26 +188,81 @@ func (s *Store) Store(ctx context.Context, id string, secret store.Secret) error
 		return errors.Wrap(err, "could not store secret")
 	}
 
-	if !ok {
-		return store.ErrExists
+	if ok {
+		return nil
 	}
 
-	return nil
+	// go-redis sends SET NX again when the reply to one that succeeded is lost, and the retry finds
+	// the key. The id is not out yet, so nobody has claimed the value, and one that starts like ours
+	// is ours: a version 1 blob starts with a random nonce.
+	prefix := value[:min(len(value), headerSize+storedPrefixSize)]
+
+	stored, err := s.client.GetRange(ctx, s.key(id), 0, int64(len(prefix))-1).Bytes()
+	if err != nil {
+		return errors.Wrap(err, "could not read stored secret")
+	}
+
+	if bytes.Equal(stored, prefix) {
+		return nil
+	}
+
+	return store.ErrExists
 }
 
 func (s *Store) Peek(ctx context.Context, id string, tokenHash store.TokenHash) (time.Time, error) {
-	value, err := s.run(ctx, peekScript, id, tokenHash)
-	if err != nil {
-		return time.Time{}, err
+	header, err := peekScript.Run(ctx, s.client, []string{s.key(id)}, tokenHash[:]).Text()
+	if errors.Is(err, redis.Nil) {
+		return time.Time{}, store.ErrNotFound
 	}
 
-	return expiresAt(value), nil
+	if err != nil {
+		return time.Time{}, errors.Wrap(err, "could not run redis peek script")
+	}
+
+	if len(header) != headerSize {
+		return time.Time{}, errors.Errorf("malformed value for secret: %s", id)
+	}
+
+	return expiresAt([]byte(header)), nil
 }
 
+// Take claims the secret, reads it, and then deletes it. A script that deleted as it read would
+// lose the secret whenever its reply did not arrive: go-redis runs it again and finds nothing. The
+// claim lets go-redis retry every step: the claim script answers the same claim again, and GET only
+// reads. Another caller finds a claimed secret gone.
 func (s *Store) Take(ctx context.Context, id string, tokenHash store.TokenHash) (*store.Secret, error) {
-	value, err := s.run(ctx, takeScript, id, tokenHash)
+	key := s.key(id)
+	claim := newClaim()
+
+	graceMs := strconv.FormatInt(s.claimGrace.Milliseconds(), 10)
+
+	err := claimScript.Run(ctx, s.client, []string{key}, tokenHash[:], claim[:], graceMs).Err()
+	if errors.Is(err, redis.Nil) {
+		return nil, store.ErrNotFound
+	}
+
 	if err != nil {
-		return nil, err
+		return nil, errors.Wrap(err, "could not run redis claim script")
+	}
+
+	value, err := s.client.Get(ctx, key).Bytes()
+	if errors.Is(err, redis.Nil) {
+		return nil, errors.Errorf("claimed secret expired before it was read: %s", id)
+	}
+
+	if err != nil {
+		return nil, errors.Wrap(err, "could not read claimed secret")
+	}
+
+	if len(value) < headerSize ||
+		subtle.ConstantTimeCompare(value[:hashSize], tokenHash[:]) != 1 ||
+		!bytes.Equal(value[hashSize+expirySize:headerSize], claim[:]) {
+		return nil, errors.Errorf("claimed secret changed before it was read: %s", id)
+	}
+
+	// The secret is ours either way. When the delete fails, the grace runs out and Redis expires it.
+	if err := deleteScript.Run(context.WithoutCancel(ctx), s.client, []string{key}, claim[:]).Err(); err != nil {
+		s.log.Warn().Err(err).Msg("could not delete taken secret, it expires with its claim")
 	}
 
 	return &store.Secret{
@@ -148,27 +280,21 @@ func (s *Store) Close() error {
 	return s.client.Close()
 }
 
-func (s *Store) run(ctx context.Context, script *redis.Script, id string, tokenHash store.TokenHash) ([]byte, error) {
-	result, err := script.Run(ctx, s.client, []string{s.key(id)}, tokenHash[:]).Text()
-	if errors.Is(err, redis.Nil) {
-		return nil, store.ErrNotFound
-	}
-
-	if err != nil {
-		return nil, errors.Wrap(err, "could not run redis script")
-	}
-
-	if len(result) < headerSize {
-		return nil, errors.Errorf("malformed value for secret: %s", id)
-	}
-
-	return []byte(result), nil
-}
-
 func (s *Store) key(id string) string {
 	return s.prefix + id
 }
 
+// newClaim returns a random claim. Its first bit is set, so it is never the zero of an unclaimed
+// value.
+func newClaim() [claimSize]byte {
+	var claim [claimSize]byte
+
+	rand.Read(claim[:])
+	claim[0] |= 0x80
+
+	return claim
+}
+
 func expiresAt(value []byte) time.Time {
-	return time.UnixMilli(int64(binary.BigEndian.Uint64(value[hashSize:headerSize]))).UTC()
+	return time.UnixMilli(int64(binary.BigEndian.Uint64(value[hashSize : hashSize+expirySize]))).UTC()
 }

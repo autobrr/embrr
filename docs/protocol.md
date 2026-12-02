@@ -98,7 +98,7 @@ Checks that a secret is there without consuming it. Needs `X-Embrr-Token`.
 
 ### `GET /secrets/{id}`
 
-Returns the blob as `application/octet-stream` and deletes it in the same step. Needs `X-Embrr-Token`. Two requests racing for one secret get one `200` and one `404`.
+Returns the blob as `application/octet-stream` and deletes it. Needs `X-Embrr-Token`. Two requests racing for one secret get one `200` and one `404`. A secret is handed out at most once: when the response does not reach the client, the link does not open again.
 
 - `200` the blob, with `X-Embrr-Expires-At`
 - `400` missing or malformed token
