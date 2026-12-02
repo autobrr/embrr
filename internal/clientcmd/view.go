@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -371,7 +372,8 @@ func (a *App) reportRenamed(sent, local string) {
 }
 
 func (a *App) rescueFile(file *secret.File, cause error) (string, error) {
-	path, err := writeRescue(a.TempDir, file.Name, file.Data)
+	// The sender picks the name, and here it becomes part of a file name as it does in saveFile.
+	path, err := writeRescue(a.TempDir, localName(file.Name, runtime.GOOS), file.Data)
 	if err != nil {
 		return "", errors.Wrap(cause, "and it could not be saved anywhere else, the secret is lost")
 	}
