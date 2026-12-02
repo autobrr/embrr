@@ -92,6 +92,10 @@ type harness struct {
 	errTTY  bool
 	confDir string
 	tempDir string
+
+	// exe is the binary update replaces, and releaseAPI where it looks for releases.
+	exe        string
+	releaseAPI string
 }
 
 func newHarness(t *testing.T) *harness {
@@ -121,6 +125,9 @@ func (h *harness) run(stdin string, args ...string) result {
 		Getenv:        func(k string) string { return h.env[k] },
 		UserConfigDir: func() (string, error) { return h.confDir, nil },
 		TempDir:       h.tempDir,
+
+		Executable: func() (string, error) { return h.exe, nil },
+		ReleaseAPI: h.releaseAPI,
 	}
 
 	ctx := h.t.Context()

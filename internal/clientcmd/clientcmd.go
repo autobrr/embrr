@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/autobrr/embrr/internal/buildinfo"
+	"github.com/autobrr/embrr/internal/update"
 
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
@@ -62,6 +63,11 @@ type App struct {
 	UserConfigDir func() (string, error)
 	// TempDir is where a file goes when it could not be saved where the user asked.
 	TempDir string
+
+	// Executable is the path of the running binary, which update replaces.
+	Executable func() (string, error)
+	// ReleaseAPI is the GitHub API of the repository update looks for releases in.
+	ReleaseAPI string
 }
 
 // Execute runs the command line and returns the exit code.
@@ -78,6 +84,9 @@ func Execute() int {
 		Getenv:        os.Getenv,
 		UserConfigDir: os.UserConfigDir,
 		TempDir:       os.TempDir(),
+
+		Executable: os.Executable,
+		ReleaseAPI: update.DefaultAPI,
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -140,7 +149,7 @@ func (a *App) newRootCommand() *cobra.Command {
 	command.PersistentFlags().StringVar(&global.config, "config", "", "path to the config file (default: the embrr/config.toml in your user config directory)")
 	noFileCompletion(command, "server")
 
-	command.AddCommand(a.commandCreate(global), a.commandView(), a.commandVersion())
+	command.AddCommand(a.commandCreate(global), a.commandView(), a.commandUpdate(), a.commandVersion())
 
 	return command
 }
