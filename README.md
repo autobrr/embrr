@@ -146,6 +146,19 @@ The packages install shell completions for bash, zsh and fish, and the archives 
 embrr completion bash > ~/.local/share/bash-completion/completions/embrr
 ```
 
+### Update
+
+```sh
+embrr update
+embrr update --check
+```
+
+`update` downloads the latest release for your system from GitHub, checks the archive against the release's `checksums.txt` and puts the new binary in place of the one you ran. The new binary is written next to the old one and renamed over it, so an update that fails leaves the old one as it was. On Windows the old binary moves aside to `embrr.exe.old`, and the next update removes it. `--check` only says whether there is a newer release.
+
+Only a binary from a release archive updates itself. A package's `/usr/bin/embrr` is updated by installing the new package, so the package manager knows which version you have, and a binary built from source or with `go install` is built again. `update` says so and changes nothing.
+
+The checksum catches a broken download, but `checksums.txt` comes from the same release as the archive. To check that an archive was built by this repository's release workflow, run `gh attestation verify <file> --repo autobrr/embrr` on it.
+
 ### Server
 
 There is no default server. `create` takes it from, in this order:

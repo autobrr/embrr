@@ -10,7 +10,7 @@ Guidance for AI coding agents (Claude Code, Codex, Cursor, etc.) working on embr
 
 ## Architecture
 
-- Two binaries. `cmd/embrr-server` is the server with the web client embedded; its command line is `internal/servercmd` and `internal/application` wires config, logger, store and HTTP server. `cmd/embrr` is the CLI, which talks to any server over the HTTP API. Its command line is `internal/clientcmd`, on the HTTP client in `internal/client` and on `pkg/secret`. Each `main.go` only calls into `internal/`.
+- Two binaries. `cmd/embrr-server` is the server with the web client embedded; its command line is `internal/servercmd` and `internal/application` wires config, logger, store and HTTP server. `cmd/embrr` is the CLI, which talks to any server over the HTTP API. Its command line is `internal/clientcmd`, on the HTTP client in `internal/client` and on `pkg/secret`. Its `update` command is `internal/update`, which finds the CLI's archive by the name and layout `.goreleaser.yaml` gives it, so changing those breaks `update` for every CLI already installed. Each `main.go` only calls into `internal/`.
 - `docs/protocol.md` is the contract between the server, the web client and the CLI: the share link, the key derivation, the blob and envelope formats, and the HTTP API. Read it before touching any of them.
 - The server is zero-knowledge. It stores a blob it cannot read and the hash of an access token. It never receives a key, a file name or a MIME type, and it never logs a request body or the `X-Embrr-Token` header.
 - `pkg/secret` is the Go side of the protocol (derive, seal, open, envelope, share link). The CLI uses it; the server uses only what needs no key: `ValidBlobHeader`, `ParseToken` and `Token.Hash`, and `ValidID`. `web/src/lib/secret.ts` is the same thing in TypeScript on Web Crypto. Both run against `pkg/secret/testdata/vectors.json`, which `go test ./pkg/secret -run TestVectors -update` regenerates; never edit it by hand.
@@ -45,6 +45,7 @@ Decided behaviour that can read as an oversight. Keep it when changing nearby co
 - **The byte budget refuses, it does not queue.** A request that does not fit gets `503` with `Retry-After` at once, so a waiting client holds no connection and knows when to try again.
 - **A slow transfer is cut, but only a hopeless one.** An upload or download that stalls for a minute, or averages under 4 KiB/s after its first minute, loses its connection, even a download whose secret is then lost. The rate is that low because the loss is permanent and a 2G link moves about 15 KB/s. Raising it does not protect the byte budget, which an attacker holds by sending fast and starting over.
 - **A secret counts at least 4 KiB toward its client's quota.** It bounds how many secrets one address can make the server track, at the cost of a client with many tiny unread secrets reaching its quota sooner.
+- **`update` replaces only a release binary.** A binary in `/usr/bin` came from a package and is updated with the new package, so the package manager does not go on listing the old version, and a binary GoReleaser did not build has no release to compare with. Both are refused before GitHub is asked.
 - **No accounts.** Anyone who can reach the server can store a secret. Limiting who that is belongs to the network or the reverse proxy in front.
 
 ## Pull Requests
