@@ -29,7 +29,9 @@ so a link opens once. The link is an argument, or comes from stdin.
 
 Text goes to stdout. A file is saved with mode 0600, in the current directory under its own name
 unless --output says otherwise, and the path is printed on stderr. A file that exists is never
-overwritten: the new one gets a number, report (1).pdf, unless --force is set.
+overwritten: the new one gets a number, report (1).pdf, unless --force is set. A name that starts
+with a dot is saved with a _ in front, .env as _.env, since it could be a config file another
+program runs. --output with the exact path of the file keeps the name you give.
 
 If the file cannot be written where it should go, it is saved in the temp directory instead and
 the path is printed, because the secret cannot be fetched again.`
@@ -265,21 +267,40 @@ func (a *App) deliverFile(opts *viewOptions, file *secret.File) (string, error) 
 		return a.rescueFile(file, errors.Wrap(err, "could not write the file to stdout"))
 	}
 
-	path, primary, err := saveFile(file.Name, opts.output, file.Data, opts.force, a.TempDir)
+	s, primary, err := saveFile(file.Name, opts.output, file.Data, opts.force, a.TempDir)
 	if err != nil {
 		return "", errors.Wrapf(primary, "could not save the file, and it could not be saved anywhere else (%s), the secret is lost", err)
 	}
 
+	path := abs(s.path)
+
 	if primary != nil {
 		fmt.Fprintf(a.Err, "could not save the file where asked (%s)\n", primary)
-		fmt.Fprintf(a.Err, "saved to %s instead\n", abs(path))
+		fmt.Fprintf(a.Err, "saved to %s instead\n", path)
 
-		return abs(path), errors.Wrap(primary, "could not save the file where asked")
+		return path, errors.Wrap(primary, "could not save the file where asked")
 	}
 
-	fmt.Fprintf(a.Err, "%s %s (%s, %s)\n", a.style(green, "Saved"), abs(path), file.MIME, humanize.IBytes(uint64(len(file.Data))))
+	if s.renamed != "" {
+		a.reportRenamed(file.Name, s.renamed)
+	}
 
-	return abs(path), nil
+	fmt.Fprintf(a.Err, "%s %s (%s, %s)\n", a.style(green, "Saved"), path, file.MIME, humanize.IBytes(uint64(len(file.Data))))
+
+	return path, nil
+}
+
+// reportRenamed tells the recipient that the file is not under the name it was sent as. The secret
+// is gone from the server by now, so the way back to the original name is to rename the file, or
+// to name it with --output the next time.
+func (a *App) reportRenamed(sent, local string) {
+	reason := "it is not a safe file name on this system"
+	if strings.HasPrefix(sent, ".") {
+		reason = "a name that starts with a dot can be a hidden config file that a program runs"
+	}
+
+	fmt.Fprintf(a.Err, "The file was sent as '%s' and is saved as '%s': %s.\n", sent, local, reason)
+	fmt.Fprintf(a.Err, "Rename it to keep the original name. --output with the exact path of the file saves it under the name you give.\n")
 }
 
 func (a *App) rescueFile(file *secret.File, cause error) (string, error) {
