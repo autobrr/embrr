@@ -74,7 +74,8 @@ var _ store.Store = (*Store)(nil)
 func New(ctx context.Context, log zerolog.Logger, url, prefix string) (*Store, error) {
 	opts, err := redis.ParseURL(url)
 	if err != nil {
-		return nil, errors.Wrap(err, "could not parse redis url")
+		// The parse error repeats the URL, password included, so it stays out of the message.
+		return nil, errors.New("could not parse redis url: use redis://[user:password@]host:port/db or rediss:// for TLS")
 	}
 
 	s := &Store{

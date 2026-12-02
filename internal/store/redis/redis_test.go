@@ -41,6 +41,10 @@ func TestNew_Errors(t *testing.T) {
 	_, err := New(t.Context(), zerolog.Nop(), "http://localhost", "embrr:")
 	assert.Error(t, err, "not a redis url")
 
+	_, err = New(t.Context(), zerolog.Nop(), "redis://default:s3cr%t-pass@127.0.0.1:1/0", "embrr:")
+	require.Error(t, err, "malformed url")
+	assert.NotContains(t, err.Error(), "s3cr", "the password stays out of the error")
+
 	mr := miniredis.RunT(t)
 	addr := mr.Addr()
 	mr.Close()
