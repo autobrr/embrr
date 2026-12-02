@@ -69,7 +69,7 @@ Sizes take a plain number of bytes or a unit: `20MB`, `26MiB`, `1GiB`. Durations
 
 ## Limits
 
-embrr limits what one client can make it do. A client is an address, and an IPv6 address counts by its /64, the smallest block a provider hands out. Each limit below answers `429` with a `Retry-After` header, and each turns off with `0`, for a reverse proxy that already does the job.
+embrr limits what one client can make it do. A client is an address, and an IPv6 address counts by its /64, the smallest block a provider hands out. Each limit below answers `429`, and each turns off with `0`, for a reverse proxy that already does the job. A refusal never consumes a secret, and a download is checked against every limit before the server deletes it.
 
 - `limits.client.requestsPerMinute` is the rate of API requests. Health checks and the web UI's files do not count. embrr keeps the count of up to 65536 clients that were active within the last minute. Past that, clients it has not seen yet share one count until the others go quiet.
 - `limits.client.maxStored` is how much a client may have stored that nobody has opened yet, so one client cannot fill the store for everyone. A secret stops counting when it is viewed, by anyone, or expires. Each counts at least 4 KiB, or `limits.maxSecretSize` when that is smaller, so one address holds at most 26624 unread secrets at the defaults. The answer over it says what the limit is and has no `Retry-After`, since nobody knows when a secret will be opened. embrr counts up to 262144 unread secrets across all clients, and past that answers `507` as for a full store.
@@ -81,7 +81,7 @@ An upload or a download that moves no byte for 30 seconds is cut, and so is one 
 
 `http.maxConnections` caps the connections open at once. Past it embrr stops accepting, and a new connection waits in the kernel's backlog until another closes, or is refused once the backlog is full. A connection that sends no request goes after 10 seconds, and an idle keep-alive connection after 2 minutes. Health checks wait in the same backlog, so a load balancer may see readiness fail while embrr is at the cap. Each connection costs a few KiB beyond what its request holds.
 
-The memory embrr needs is the store (`storage.memory.maxSize`, none with Redis), plus about twice `limits.maxInFlight` while uploads grow their buffers and the garbage collector catches up, plus about 30 MiB for the process itself. With the defaults that is 512 MiB + 2 × 208 MiB + 30 MiB, a little under 1 GiB. Lower `limits.maxInFlight` on a small machine: it costs waiting clients, not secrets.
+The memory embrr needs is the store (`storage.memory.maxSize`, none with Redis), plus about twice `limits.maxInFlight` while uploads grow their buffers and the garbage collector catches up, plus about 30 MiB for the process itself, plus up to 40 MiB for the counts of the limits when attackers with many addresses fill them. With the defaults that is 512 MiB + 2 × 208 MiB + 30 MiB, a little under 1 GiB. Lower `limits.maxInFlight` on a small machine: it costs waiting clients, not secrets.
 
 The limits count by the client address embrr works out (see [Reverse proxy](#reverse-proxy)). Behind a proxy that is not in `http.trustedProxies`, every request comes from the proxy's address, so all users share one set of limits and one busy user locks out the rest. The `client` field of the access log shows which address embrr counts: if it is always the proxy's, fix `http.trustedProxies`.
 
