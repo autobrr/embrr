@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -141,6 +142,7 @@ func TestSecretHandler_Lifecycle(t *testing.T) {
 			w = ts.do(t, http.MethodHead, path, token, nil)
 			assert.Equal(t, http.StatusOK, w.Code)
 			assert.Equal(t, created.ExpiresAt, w.Header().Get(headerExpiresAt))
+			assert.Equal(t, strconv.Itoa(len(blob)), w.Header().Get("Content-Length"), "HEAD reports the size")
 
 			wrong := secret.NewKey().AccessToken().String()
 
@@ -305,8 +307,8 @@ type failingStore struct {
 	serverStore
 }
 
-func (failingStore) Peek(context.Context, string, store.TokenHash) (time.Time, error) {
-	return time.Time{}, errors.New("connection refused")
+func (failingStore) Peek(context.Context, string, store.TokenHash) (store.Info, error) {
+	return store.Info{}, errors.New("connection refused")
 }
 
 func (failingStore) Take(context.Context, string, store.TokenHash) (*store.Secret, error) {

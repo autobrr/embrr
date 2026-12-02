@@ -42,6 +42,7 @@ port = 8080
 baseUrl = "embrr"
 shutdownDelay = "5s"
 shutdownTimeout = "2m"
+maxConnections = 100
 
 [logs]
 level = "debug"
@@ -61,6 +62,10 @@ keyPrefix = "x:"
 maxSecretSize = "10MB"
 defaultTTL = "1h"
 maxTTL = "48h"
+
+[limits.client]
+requestsPerMinute = 30
+maxTransfers = 2
 `)
 
 	cfg, err := New(path)
@@ -74,6 +79,7 @@ maxTTL = "48h"
 			TrustedProxies:  DefaultConfig().Http.TrustedProxies,
 			ShutdownDelay:   5 * time.Second,
 			ShutdownTimeout: 2 * time.Minute,
+			MaxConnections:  100,
 		},
 		Logs: Logs{Level: "debug", Path: filepath.Join(filepath.Dir(path), "logs"), MaxSize: 50, MaxBackups: 3},
 		Storage: Storage{
@@ -81,7 +87,13 @@ maxTTL = "48h"
 			Memory: StorageMemory{MaxSize: 1 << 30},
 			Redis:  StorageRedis{URL: "redis://localhost:6379/0", KeyPrefix: "x:"},
 		},
-		Limits: Limits{MaxSecretSize: 10_000_000, DefaultTTL: time.Hour, MaxTTL: 48 * time.Hour},
+		Limits: Limits{
+			MaxSecretSize: 10_000_000,
+			DefaultTTL:    time.Hour,
+			MaxTTL:        48 * time.Hour,
+			MaxInFlight:   80_000_000,
+			Client:        ClientLimits{RequestsPerMinute: 30, MaxStored: 40_000_000, MaxTransfers: 2},
+		},
 	}, cfg)
 }
 
@@ -115,6 +127,11 @@ func TestNew_Env(t *testing.T) {
 	t.Setenv("EMBRR__HTTP_TRUSTED_PROXIES", "10.0.0.1, 192.168.0.0/16")
 	t.Setenv("EMBRR__HTTP_SHUTDOWN_DELAY", "10s")
 	t.Setenv("EMBRR__HTTP_SHUTDOWN_TIMEOUT", "1m")
+	t.Setenv("EMBRR__LIMITS_CLIENT_REQUESTS_PER_MINUTE", "0")
+	t.Setenv("EMBRR__LIMITS_CLIENT_MAX_TRANSFERS", "0")
+	t.Setenv("EMBRR__LIMITS_MAX_IN_FLIGHT", "3MiB")
+	t.Setenv("EMBRR__LIMITS_CLIENT_MAX_STORED", "0")
+	t.Setenv("EMBRR__HTTP_MAX_CONNECTIONS", "0")
 
 	cfg, err := New(path)
 	require.NoError(t, err)
@@ -129,6 +146,38 @@ func TestNew_Env(t *testing.T) {
 	assert.Equal(t, []string{"10.0.0.1", " 192.168.0.0/16"}, cfg.Http.TrustedProxies, "a list replaces the default")
 	assert.Equal(t, 10*time.Second, cfg.Http.ShutdownDelay)
 	assert.Equal(t, time.Minute, cfg.Http.ShutdownTimeout)
+	assert.Equal(t, 0, cfg.Limits.Client.RequestsPerMinute, "0 turns a client limit off")
+	assert.Equal(t, 0, cfg.Limits.Client.MaxTransfers)
+	assert.EqualValues(t, 3<<20, cfg.Limits.MaxInFlight)
+	assert.EqualValues(t, 0, cfg.Limits.Client.MaxStored, "0 turns it off, and is not replaced by the default")
+	assert.Equal(t, 0, cfg.Http.MaxConnections)
+}
+
+func TestNew_LimitsFollowMaxSecretSize(t *testing.T) {
+	cfg, err := New("")
+	require.NoError(t, err)
+	assert.EqualValues(t, 8*26<<20, cfg.Limits.MaxInFlight)
+	assert.EqualValues(t, 4*26<<20, cfg.Limits.Client.MaxStored)
+
+	cfg, err = New(writeConfig(t, "[storage.memory]\nmaxSize = \"2GiB\"\n[limits]\nmaxSecretSize = \"1GiB\"\n"))
+	require.NoError(t, err, "changing only maxSecretSize leaves a valid config")
+	assert.EqualValues(t, 8<<30, cfg.Limits.MaxInFlight)
+	assert.EqualValues(t, 4<<30, cfg.Limits.Client.MaxStored)
+
+	t.Setenv("EMBRR__LIMITS_MAX_SECRET_SIZE", "100MiB")
+	t.Setenv("EMBRR__STORAGE_MEMORY_MAX_SIZE", "1GiB")
+
+	cfg, err = New("../../config.toml")
+	require.NoError(t, err, "the example config with only maxSecretSize changed is valid")
+	assert.EqualValues(t, 400<<20, cfg.Limits.Client.MaxStored)
+
+	t.Setenv("EMBRR__LIMITS_MAX_SECRET_SIZE", "1MiB")
+	t.Setenv("EMBRR__STORAGE_MEMORY_MAX_SIZE", "")
+
+	cfg, err = New(writeConfig(t, "[limits]\nmaxInFlight = \"5MiB\"\n[limits.client]\nmaxStored = \"3MiB\"\n"))
+	require.NoError(t, err)
+	assert.EqualValues(t, 5<<20, cfg.Limits.MaxInFlight, "a value that is set stays")
+	assert.EqualValues(t, 3<<20, cfg.Limits.Client.MaxStored)
 }
 
 func TestNew_Invalid(t *testing.T) {
@@ -150,12 +199,20 @@ func TestNew_Invalid(t *testing.T) {
 		{name: "bad_port", content: "[http]\nport = 0\n"},
 		{name: "bad_trusted_proxy", content: "[http]\ntrustedProxies = [\"proxy.local\"]\n"},
 		{name: "trust_everyone", content: "[http]\ntrustedProxies = [\"0.0.0.0/0\"]\n"},
+		{name: "negative_max_connections", content: "[http]\nmaxConnections = -1\n"},
 		{name: "negative_shutdown_delay", content: "[http]\nshutdownDelay = \"-1s\"\n"},
 		{name: "short_shutdown_timeout", content: "[http]\nshutdownTimeout = \"500ms\"\n"},
 		{name: "zero_shutdown_timeout", content: "[http]\nshutdownTimeout = \"0s\"\n"},
 		{name: "bad_shutdown_timeout", content: "[http]\nshutdownTimeout = \"soon\"\n"},
 		{name: "bad_toml", content: "[http\n"},
 		{name: "unknown_log_level", content: "[logs]\nlevel = \"verbose\"\n"},
+		{name: "in_flight_below_secret", content: "[limits]\nmaxInFlight = \"1MiB\"\n"},
+		{name: "zero_in_flight", content: "[limits]\nmaxInFlight = 0\n"},
+		{name: "stored_below_secret", content: "[limits.client]\nmaxStored = \"1MiB\"\n"},
+		{name: "negative_stored", content: "[limits.client]\nmaxStored = -1\n"},
+		{name: "negative_in_flight", content: "[limits]\nmaxInFlight = -1\n"},
+		{name: "negative_max_transfers", content: "[limits.client]\nmaxTransfers = -1\n"},
+		{name: "negative_requests_per_minute", content: "[limits.client]\nrequestsPerMinute = -1\n"},
 		{name: "secret_below_min_blob", content: "[limits]\nmaxSecretSize = 29\n"},
 		{name: "secret_above_redis_string", content: "[storage]\ntype = \"redis\"\n[storage.redis]\nurl = \"redis://localhost\"\n[limits]\nmaxSecretSize = \"512MiB\"\n"},
 	}

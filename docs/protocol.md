@@ -69,6 +69,8 @@ Times are RFC 3339 in UTC with whole seconds, like `2026-01-02T15:04:05Z`.
 
 The access token travels in the `X-Embrr-Token` header as unpadded base64url (43 characters).
 
+The server limits what each client address may do (see the README). Any route below `/api/v1` answers `429` to a client that sent more requests per minute than the server allows. A `429` or `503` carries `Retry-After` in whole seconds when the server knows how long to wait, and a client should not try again sooner. A refusal for a limit never consumes a secret, and never tells a request without the right token whether a secret exists.
+
 ### `GET /config`
 
 Limits a client needs before it uploads. Durations are seconds, sizes are bytes.
@@ -83,16 +85,21 @@ Limits a client needs before it uploads. Durations are seconds, sizes are bytes.
 
 Stores a secret. The body is the blob as `application/octet-stream`, with `X-Embrr-Token` set. `ttl` is optional and falls back to the default.
 
+The server checks the token, the `ttl`, the `Content-Length` and its limits before it reads the body. A client that sends `Expect: 100-continue` learns of a refusal without sending the body, which the CLI does. Without it, the refusal arrives while the client is still sending, and the server closes the connection after it.
+
 - `201` `{"id": "Kx7mP2nQa81Z", "expiresAt": "2026-01-02T15:04:05Z"}`
 - `400` missing or malformed token, empty body, a body that is not a version 1 blob (see above), a `ttl` that is not an integer or is outside `min`..`max`
-- `413` body larger than `maxSecretSize`
-- `507` the store is full (in-memory store only)
+- `408` the body stalled for a minute or arrived at less than 4 KiB/s on average after the first minute
+- `413` body, or `Content-Length`, larger than `maxSecretSize`
+- `429` the client has too many uploads and downloads in progress, with `Retry-After`, or has as many unread secrets stored as the server allows, without one, since that frees up only when someone opens a secret
+- `503` the server holds as many bytes of uploads and downloads as it may, with `Retry-After`. An upload without `Content-Length` counts as `maxSecretSize`. The answer can also come after the server has read part of the body, when the room ran out while the upload arrived.
+- `507` the store is full: the in-memory store is at `storage.memory.maxSize`, Redis is at its `maxmemory`, or the server counts as many unread secrets as it can
 
 ### `HEAD /secrets/{id}`
 
 Checks that a secret is there without consuming it. Needs `X-Embrr-Token`.
 
-- `200` with `X-Embrr-Expires-At` (RFC 3339)
+- `200` with `X-Embrr-Expires-At` (RFC 3339) and `Content-Length`, the size of the blob a `GET` would send. A client with a size limit checks it here, before the `GET` deletes the secret.
 - `400` missing or malformed token
 - `404` no such secret, already viewed, expired, or wrong token. An id that is not 12 base62 characters is a `404` too.
 
@@ -100,9 +107,13 @@ Checks that a secret is there without consuming it. Needs `X-Embrr-Token`.
 
 Returns the blob as `application/octet-stream` and deletes it. Needs `X-Embrr-Token`. Two requests racing for one secret get one `200` and one `404`. A secret is handed out at most once: when the response does not reach the client, the link does not open again.
 
+Every refusal below comes before the server deletes the secret, so the link still opens later.
+
 - `200` the blob, with `X-Embrr-Expires-At`
 - `400` missing or malformed token
 - `404` no such secret, already viewed, expired, or wrong token. A wrong token leaves the secret in place.
+- `429` the client has too many uploads and downloads in progress, with `Retry-After`. It comes before the server looks for the secret, so it is the same for any id.
+- `503` the server holds as many bytes of uploads and downloads as it may and has no room for this secret, with `Retry-After`. Only a request with the right token gets it.
 
 ### Health
 

@@ -111,6 +111,17 @@ func (a *App) runView(ctx context.Context, args []string, opts *viewOptions) err
 		return a.runPeek(ctx, api, link, opts)
 	}
 
+	// The size first, since the download deletes the secret: one over the limit stays on the server.
+	info, err := api.Peek(ctx, link.ID, token)
+	if err != nil {
+		return viewError(err)
+	}
+
+	if info.Size > int64(opts.maxSize) {
+		return errors.Errorf("the secret is %s, larger than %s, the limit --max-size sets: it is still on the server, raise --max-size to fetch it", humanize.IBytes(uint64(info.Size)), opts.maxSize)
+	}
+
+	// The check after the download stays for a server that announced a smaller size than it sends.
 	blob, _, err := api.Take(ctx, link.ID, token, int64(opts.maxSize))
 	if errors.Is(err, client.ErrTooLarge) {
 		return errors.Errorf("the secret is larger than %s, the limit --max-size sets, and the server has deleted it", opts.maxSize)
@@ -196,11 +207,15 @@ func viewError(err error) error {
 		return errors.New(notFoundMessage)
 	}
 
-	return errors.Wrap(err, "could not fetch the secret")
+	if refusedForLoad(err) {
+		return apiError(err, "could not fetch the secret, it is still on the server")
+	}
+
+	return apiError(err, "could not fetch the secret")
 }
 
 func (a *App) runPeek(ctx context.Context, api *client.Client, link *secret.Link, opts *viewOptions) error {
-	expiresAt, err := api.Peek(ctx, link.ID, link.Key.AccessToken())
+	info, err := api.Peek(ctx, link.ID, link.Key.AccessToken())
 	if err != nil {
 		if opts.asJSON && errors.Is(err, client.ErrNotFound) {
 			if err := a.printJSON(peekResult{Schema: jsonSchema}); err != nil {
@@ -210,6 +225,8 @@ func (a *App) runPeek(ctx context.Context, api *client.Client, link *secret.Link
 
 		return viewError(err)
 	}
+
+	expiresAt := info.ExpiresAt
 
 	if opts.asJSON {
 		result := peekResult{Schema: jsonSchema, Available: true}

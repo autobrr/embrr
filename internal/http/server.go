@@ -41,6 +41,7 @@ type Server struct {
 
 	healthHandler *healthHandler
 	secretHandler *secretHandler
+	rateLimiter   *rateLimiter
 	webHandler    *webHandler
 	clientConfig  clientConfig
 }
@@ -72,13 +73,17 @@ func newServer(log zerolog.Logger, cfg *config.Config, store serverStore, build 
 		clientConfig:   clientCfg,
 	}
 
+	if perMinute := cfg.Limits.Client.RequestsPerMinute; perMinute > 0 {
+		s.rateLimiter = newRateLimiter(perMinute, time.Now)
+	}
+
 	s.httpServer = &http.Server{
 		Handler:           s.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
-		// A secret is uploaded in one request body, which takes a few minutes at the default
-		// limit on a slow uplink.
-		ReadTimeout:    10 * time.Minute,
-		WriteTimeout:   10 * time.Minute,
+		// These cover a request without a blob. An upload and a download move the deadlines of their
+		// connection as their bytes move, see pace.
+		ReadTimeout:    30 * time.Second,
+		WriteTimeout:   time.Minute,
 		IdleTimeout:    2 * time.Minute,
 		MaxHeaderBytes: maxHeaderBytes,
 		ErrorLog:       stdlog.New(serverErrorWriter{log: s.log}, "", 0),
@@ -96,7 +101,7 @@ func (s *Server) Listen() error {
 		return errors.Wrapf(err, "could not listen on %s", addr)
 	}
 
-	s.listener = listener
+	s.listener = newLimitListener(listener, s.cfg.Http.MaxConnections)
 
 	s.log.Info().Str("url", "http://"+listener.Addr().String()+s.cfg.Http.BaseURL).Msg("http server listening")
 
@@ -153,6 +158,10 @@ func (s *Server) Handler() http.Handler {
 
 	apiRouter.Route("/healthz", s.healthHandler.Routes)
 	apiRouter.Route("/v1", func(r chi.Router) {
+		if s.rateLimiter != nil {
+			r.Use(s.rateLimiter.limitRate)
+		}
+
 		r.Get("/config", s.getConfig)
 		r.Route("/secrets", s.secretHandler.Routes)
 	})

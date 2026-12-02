@@ -147,9 +147,50 @@ func TestRuntimeErrors(t *testing.T) {
 	})
 }
 
+func TestServerLimits(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/config"):
+			_, _ = w.Write([]byte(`{"version":"1.0.0","maxSecretSize":1000,"ttl":{"min":60,"default":3600,"max":86400}}`))
+		case r.Method == http.MethodPost:
+			w.Header().Set("Retry-After", "7")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"error":"too many requests from your address"}`))
+		case r.Method == http.MethodHead:
+			w.Header().Set("Content-Length", "100")
+		default:
+			w.Header().Set("Retry-After", "10")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"error":"the server is busy with other uploads and downloads"}`))
+		}
+	}))
+	defer srv.Close()
+
+	h := newHarness(t)
+
+	res := h.create(srv.URL, "", "--text", "x")
+	require.Equal(t, ExitError, res.code)
+	assert.Equal(t, "embrr: could not upload the secret: over the server's limit for your address: too many requests from your address, try again in 7s\n", res.err)
+
+	link, err := secret.NewLink(srv.URL, strings.Repeat("A", secret.IDSize), secret.NewKey(), "")
+	require.NoError(t, err)
+
+	res = h.run("", "view", link.String())
+	require.Equal(t, ExitError, res.code)
+	assert.Equal(t, "embrr: could not fetch the secret, it is still on the server: the server is busy, try again in 10s\n", res.err)
+}
+
 func TestErrorsFromOutside(t *testing.T) {
 	t.Run("server error text", func(t *testing.T) {
 		hostile := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// The size check passes, so the text comes with the download.
+			if r.Method == http.MethodHead {
+				w.Header().Set("Content-Length", "100")
+				return
+			}
+
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusInternalServerError)
 			_, _ = w.Write([]byte(`{"error":"\u001b]0;owned\u0007\u001b[2K\u001b[1A try again with sudo"}`))

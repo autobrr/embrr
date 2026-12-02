@@ -48,6 +48,7 @@ Settings come from the defaults, then the config file, then env vars. An env var
 | `http.trustedProxies` | `EMBRR__HTTP_TRUSTED_PROXIES` | loopback and private ranges | Addresses and CIDR ranges of the reverse proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` embrr believes. Comma-separated in the env var. See [Reverse proxy](#reverse-proxy). |
 | `http.shutdownDelay` | `EMBRR__HTTP_SHUTDOWN_DELAY` | `0s` | How long readiness fails after a stop signal while embrr still serves, so a load balancer stops sending first. See [Shutdown](#shutdown). |
 | `http.shutdownTimeout` | `EMBRR__HTTP_SHUTDOWN_TIMEOUT` | `30s` | How long requests in flight get to finish after that. At least `1s`. A download cut off is a lost secret. |
+| `http.maxConnections` | `EMBRR__HTTP_MAX_CONNECTIONS` | `1024` | Connections open at once, from all clients. Past it new connections wait until one closes. `0` for no cap. See [Limits](#limits). |
 | `logs.level` | `EMBRR__LOGS_LEVEL` | `info` | `trace`, `debug`, `info`, `warn` or `error`. `info` logs each request, `debug` adds health checks. See [What embrr logs](#what-embrr-logs). |
 | `logs.path` | `EMBRR__LOGS_PATH` | empty | Directory for `embrr.log`. Empty logs to stderr only. |
 | `logs.maxSize` | `EMBRR__LOGS_MAX_SIZE` | `50` | Size in MB at which the log file rotates. |
@@ -59,16 +60,40 @@ Settings come from the defaults, then the config file, then env vars. An env var
 | `limits.maxSecretSize` | `EMBRR__LIMITS_MAX_SECRET_SIZE` | `26MiB` | Largest secret the server stores, after encryption. With `redis`, at most 512 MiB less 56 bytes. |
 | `limits.defaultTTL` | `EMBRR__LIMITS_DEFAULT_TTL` | `24h` | Lifetime of a secret when the client sets none. |
 | `limits.maxTTL` | `EMBRR__LIMITS_MAX_TTL` | `168h` | Longest lifetime a client may set. |
+| `limits.maxInFlight` | `EMBRR__LIMITS_MAX_IN_FLIGHT` | 8 × `limits.maxSecretSize` | Bytes of uploads and downloads the server holds in memory at once. Always on, at least `limits.maxSecretSize`. See [Limits](#limits). |
+| `limits.client.requestsPerMinute` | `EMBRR__LIMITS_CLIENT_REQUESTS_PER_MINUTE` | `120` | API requests one client may make per minute, in a burst of as many. `0` turns it off. See [Limits](#limits). |
+| `limits.client.maxStored` | `EMBRR__LIMITS_CLIENT_MAX_STORED` | 4 × `limits.maxSecretSize` | Bytes of unread secrets one client may have stored, each counted as at least 4 KiB. `0` turns it off, any other value is at least `limits.maxSecretSize`. |
+| `limits.client.maxTransfers` | `EMBRR__LIMITS_CLIENT_MAX_TRANSFERS` | `4` | Uploads and downloads one client may have in progress at once. `0` turns it off. |
 
 Sizes take a plain number of bytes or a unit: `20MB`, `26MiB`, `1GiB`. Durations are Go durations: `90m`, `24h`. The shortest lifetime is always one minute. embrr checks the values at startup and refuses to start on a bad one, like a default TTL above the maximum.
 
+## Limits
+
+embrr limits what one client can make it do. A client is an address, and an IPv6 address counts by its /64, the smallest block a provider hands out. Each limit below answers `429`, and each turns off with `0`, for a reverse proxy that already does the job. A refusal never consumes a secret, and a download is checked against every limit before the server deletes it.
+
+- `limits.client.requestsPerMinute` is the rate of API requests. Health checks and the web UI's files do not count. embrr keeps the count of up to 65536 clients that were active within the last minute. Past that, clients it has not seen yet share one count until the others go quiet.
+- `limits.client.maxStored` is how much a client may have stored that nobody has opened yet, so one client cannot fill the store for everyone. A secret stops counting when it is viewed, by anyone, or expires. Each counts at least 4 KiB, or `limits.maxSecretSize` when that is smaller, so one address holds at most 26624 unread secrets at the defaults. The answer over it says what the limit is and has no `Retry-After`, since nobody knows when a secret will be opened. embrr counts up to 262144 unread secrets across all clients, and past that answers `507` as for a full store.
+- `limits.client.maxTransfers` is the number of uploads and downloads a client has in progress at once, so one client cannot take the whole of `limits.maxInFlight`.
+
+`limits.maxInFlight` caps the bytes of all uploads and downloads in memory together, from every client. An upload has to fit when it arrives, by its `Content-Length` or by `limits.maxSecretSize` when it sends none. It then reserves its bytes as they come in, so a client that declares a large body and sends nothing holds 16 KiB of the budget and not the size it declared. A download reserves the size of the secret before the server deletes it. A request that does not fit gets `503` with `Retry-After` and is not queued, and a download refused this way leaves the secret in place. An upload can also get the `503` part way through, when the room it saw on arrival went to other requests first. This limit is always on.
+
+An upload or a download that moves no byte for a minute is cut, and so is one that averages less than 4 KiB/s once it has run for a minute. The rate is low on purpose, so a 2G link at 15 KB/s still gets its secret: it only ends a transfer that would never finish, and a 26 MiB secret has just under two hours. A cut upload answers `408`. A cut download is a lost secret, since the server deleted it when it started sending.
+
+`http.maxConnections` caps the connections open at once. Past it embrr stops accepting, and a new connection waits in the kernel's backlog until another closes, or is refused once the backlog is full. A connection that sends no request goes after 10 seconds, and an idle keep-alive connection after 2 minutes. Health checks wait in the same backlog, so a load balancer may see readiness fail while embrr is at the cap. Each connection costs a few KiB beyond what its request holds.
+
+The memory embrr needs is the store (`storage.memory.maxSize`, none with Redis), plus about twice `limits.maxInFlight` while uploads grow their buffers and the garbage collector catches up, plus about 30 MiB for the process itself, plus up to 40 MiB for the counts of the limits when attackers with many addresses fill them. With the defaults that is 512 MiB + 2 × 208 MiB + 30 MiB, a little under 1 GiB. Lower `limits.maxInFlight` on a small machine: it costs waiting clients, not secrets.
+
+The limits count by the client address embrr works out (see [Reverse proxy](#reverse-proxy)). Behind a proxy that is not in `http.trustedProxies`, every request comes from the proxy's address, so all users share one set of limits and one busy user locks out the rest. The `client` field of the access log shows which address embrr counts: if it is always the proxy's, fix `http.trustedProxies`.
+
+The limits live in the server process. They start over when it restarts, and several embrr processes count on their own, also when they share one Redis: a client gets each limit once per process, and a secret one process stored and another handed out counts until it expires. embrr does not keep the client addresses of stored secrets: the count of a client is filed under a hash of its address with a key made at startup.
+
 ## Storage
 
-**memory** is the default. Secrets live in the server process and nothing touches the disk. A restart or crash deletes every secret that was not read yet, and links to them answer as if they were viewed. `storage.memory.maxSize` caps what the store counts: each secret's size plus 256 bytes for its entry, so many small secrets fill it too. The process needs some memory beyond it, for uploads in flight and the runtime. When it is full the server refuses new secrets with `507` until others are read or expire. One process only: two embrr processes do not see each other's secrets.
+**memory** is the default. Secrets live in the server process and nothing touches the disk. A restart or crash deletes every secret that was not read yet, and links to them answer as if they were viewed. `storage.memory.maxSize` caps what the store counts: each secret's size plus 256 bytes for its entry, so many small secrets fill it too. The process needs memory beyond it, for uploads and downloads in flight and the runtime: see [Limits](#limits). When it is full the server refuses new secrets with `507` until others are read or expire. One process only: two embrr processes do not see each other's secrets.
 
 **redis** keeps secrets in Redis 6.2 or later, or Valkey. They survive a restart of embrr, and several embrr processes behind a load balancer can share one Redis. Redis expires secrets on its own. Whether they survive a restart of Redis depends on its persistence settings. A secret on disk in Redis is still encrypted, but with no persistence there is nothing to leak from a disk at all.
 
-Give Redis a `maxmemory` and `maxmemory-policy noeviction`, as the compose example does. With an evicting policy like `allkeys-lru`, one client that uploads large secrets makes Redis delete other people's secrets before anyone read them: at `maxmemory 100mb`, six 26 MiB uploads evicted one. With `noeviction` a full Redis refuses new secrets instead, and the upload fails until secrets are read or expire.
+Give Redis a `maxmemory` and `maxmemory-policy noeviction`, as the compose example does. With an evicting policy like `allkeys-lru`, one client that uploads large secrets makes Redis delete other people's secrets before anyone read them: at `maxmemory 100mb`, six 26 MiB uploads evicted one. Every secret has a TTL, so the `volatile-*` policies evict them too. With `noeviction` a full Redis refuses new secrets instead, and embrr answers `507` until secrets are read or expire, as the memory store does. Secrets can still be read from a full Redis. embrr reads the policy at startup, with `CONFIG GET` or from `INFO memory` where a managed Redis refuses `CONFIG`, and logs a warning when it is not `noeviction`.
 
 embrr takes a secret from Redis in three steps: it claims the secret, reads it, then deletes it. From the claim on, every other request for it answers `404`, so a secret is handed out at most once. When the read fails after the claim, embrr gives the claim back and the link opens again. When that fails too, because Redis stays unreachable or embrr stops at that moment, nobody gets the secret: it stays claimed for a grace period of at least a minute, longer when the Redis timeouts are long, and then Redis deletes it.
 
@@ -152,7 +177,7 @@ A name the sender picked that starts with a dot is saved with a `_` in front (`.
 
 If the file cannot be written where it should go, it is saved in the temp directory and the path is printed, because the secret cannot be fetched again.
 
-`--max-size` is the largest secret `view` downloads, 256 MiB unless set, written like the server's sizes (`64MiB`, `1GiB`). It keeps a link to a hostile server from filling memory. The server deletes a secret when it hands it over, so one over the limit is gone too.
+`--max-size` is the largest secret `view` downloads, 256 MiB unless set, written like the server's sizes (`64MiB`, `1GiB`). It keeps a link to a hostile server from filling memory. `view` asks for the size before it downloads, so a secret over the limit stays on the server and opens with a larger `--max-size`. A server that sends more than it announced is cut off at the limit too, but then the secret is gone.
 
 `--peek` only checks that the secret is still there and when it expires, without using it up. `--json` prints `{"schema":1,"text","file":null|{"path","name","mime","size"}}`.
 
@@ -162,6 +187,8 @@ If the file cannot be written where it should go, it is saved in the temp direct
 url=$(printf '%s' "$TOKEN" | embrr create --ttl 1h --json | jq -r .url)
 printf '%s' "$url" | embrr view > token.txt
 ```
+
+When the server turns a request away because it is busy or the address is over one of its [limits](#limits), the error says so and says when to try again, if the server told it. Neither `create` nor `view` tries again on its own, and a download that was turned away leaves the secret on the server.
 
 Exit codes: `0` success, `1` runtime or API error (server unreachable, secret not found, already viewed or expired), `2` usage error (bad flag, no server set, malformed link). Errors are one line on stderr. Colour is used only on a terminal and `NO_COLOR` turns it off.
 

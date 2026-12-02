@@ -113,7 +113,7 @@ func (a *App) runCreate(ctx context.Context, g *globalFlags, opts *createOptions
 
 	cfg, err := api.Config(ctx)
 	if err != nil {
-		return errors.Wrap(err, "could not get the server's limits")
+		return apiError(err, "could not get the server's limits")
 	}
 
 	if ttl > 0 {
@@ -152,7 +152,7 @@ func (a *App) runCreate(ctx context.Context, g *globalFlags, opts *createOptions
 
 	created, err := api.Create(ctx, key.AccessToken(), blob, ttl)
 	if err != nil {
-		return errors.Wrap(err, "could not upload the secret")
+		return apiError(err, "could not upload the secret")
 	}
 
 	link, err := secret.NewLink(server, created.ID, key, opts.lang)

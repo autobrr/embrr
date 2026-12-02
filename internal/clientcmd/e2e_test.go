@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/autobrr/embrr/internal/config"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -385,10 +387,19 @@ func TestE2E_MaxSize(t *testing.T) {
 
 		t.Chdir(t.TempDir())
 
-		viewed := h.run("", "view", "--max-size", "1KiB", strings.TrimSpace(created.out))
+		link := strings.TrimSpace(created.out)
+		gets := ts.gets.Load()
+
+		viewed := h.run("", "view", "--max-size", "1KiB", link)
 		assert.Equal(t, ExitError, viewed.code)
 		assert.Contains(t, viewed.err, "larger than 1.0 KiB")
 		assert.Contains(t, viewed.err, "--max-size")
+		assert.Contains(t, viewed.err, "still on the server")
+		assert.Equal(t, gets, ts.gets.Load(), "refused before the download")
+
+		viewed = h.run("", "view", "--max-size", "4KiB", link)
+		require.Equal(t, ExitOK, viewed.code, "the secret was not consumed: %s", viewed.err)
+		assert.FileExists(t, "big.bin")
 	})
 
 	t.Run("within the limit", func(t *testing.T) {
@@ -401,4 +412,27 @@ func TestE2E_MaxSize(t *testing.T) {
 		require.Equal(t, ExitOK, viewed.code, viewed.err)
 		assert.FileExists(t, "big.bin")
 	})
+}
+
+func TestE2E_OverQuota(t *testing.T) {
+	// One secret of any size per client.
+	ts := startServerWith(t, "/", func(cfg *config.Config) {
+		cfg.Limits.Client.MaxStored = testMaxSecretSize
+	})
+	h := newHarness(t)
+
+	first := h.create(ts.URL, "", "--text", "one", "--quiet")
+	require.Equal(t, ExitOK, first.code, first.err)
+
+	second := h.create(ts.URL, "", "--text", "two", "--quiet")
+	assert.Equal(t, ExitError, second.code)
+	assert.Contains(t, second.err, "over the server's limit for your address")
+	assert.Contains(t, second.err, "4.0 KiB", "the limit, in the server's words")
+	assert.Empty(t, second.out)
+
+	viewed := h.run("", "view", strings.TrimSpace(first.out))
+	require.Equal(t, ExitOK, viewed.code, viewed.err)
+
+	third := h.create(ts.URL, "", "--text", "three", "--quiet")
+	assert.Equal(t, ExitOK, third.code, "a viewed secret frees its room: %s", third.err)
 }

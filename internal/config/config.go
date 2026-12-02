@@ -41,6 +41,7 @@ var envVars = map[string][]string{
 	"http.trustedProxies":  {"HTTP_TRUSTED_PROXIES"},
 	"http.shutdownDelay":   {"HTTP_SHUTDOWN_DELAY"},
 	"http.shutdownTimeout": {"HTTP_SHUTDOWN_TIMEOUT"},
+	"http.maxConnections":  {"HTTP_MAX_CONNECTIONS"},
 
 	"logs.level":      {"LOGS_LEVEL"},
 	"logs.path":       {"LOGS_PATH"},
@@ -55,7 +56,26 @@ var envVars = map[string][]string{
 	"limits.maxSecretSize": {"LIMITS_MAX_SECRET_SIZE"},
 	"limits.defaultTTL":    {"LIMITS_DEFAULT_TTL"},
 	"limits.maxTTL":        {"LIMITS_MAX_TTL"},
+
+	"limits.maxInFlight": {"LIMITS_MAX_IN_FLIGHT"},
+
+	"limits.client.requestsPerMinute": {"LIMITS_CLIENT_REQUESTS_PER_MINUTE"},
+	"limits.client.maxStored":         {"LIMITS_CLIENT_MAX_STORED"},
+	"limits.client.maxTransfers":      {"LIMITS_CLIENT_MAX_TRANSFERS"},
 }
+
+// These defaults follow limits.maxSecretSize when the config does not set them, so a config that
+// changes only that one stays valid.
+const (
+	// defaultInFlightSecrets is limits.maxInFlight in secrets of the largest size. It is twice
+	// defaultMaxTransfers, so one client holds at most half of it.
+	defaultInFlightSecrets = 8
+
+	// defaultStoredSecrets is limits.client.maxStored in secrets of the largest size.
+	defaultStoredSecrets = 4
+
+	defaultMaxTransfers = 4
+)
 
 type Config struct {
 	Http    Http    `koanf:"http"`
@@ -78,6 +98,9 @@ type Http struct {
 	ShutdownDelay time.Duration `koanf:"shutdownDelay"`
 	// ShutdownTimeout is how long requests in flight get to finish after that. The rest are cut off.
 	ShutdownTimeout time.Duration `koanf:"shutdownTimeout"`
+	// MaxConnections caps the connections open at once, 0 for no cap. Past it new connections wait
+	// in the kernel's backlog.
+	MaxConnections int `koanf:"maxConnections"`
 }
 
 // ParseTrustedProxies parses TrustedProxies. A bare address is a single host. A range with host bits
@@ -181,6 +204,26 @@ type Limits struct {
 	MaxSecretSize Size          `koanf:"maxSecretSize"`
 	DefaultTTL    time.Duration `koanf:"defaultTTL"`
 	MaxTTL        time.Duration `koanf:"maxTTL"`
+
+	// MaxInFlight caps the bytes of the uploads and downloads the server holds in memory at once.
+	// It is always on, and defaults to defaultInFlightSecrets times MaxSecretSize.
+	MaxInFlight Size `koanf:"maxInFlight"`
+
+	Client ClientLimits `koanf:"client"`
+}
+
+// ClientLimits apply to each client address, IPv6 by /64. Zero turns a limit off, for a reverse
+// proxy that does the same job.
+type ClientLimits struct {
+	// RequestsPerMinute is the rate of API requests a client may make, in a burst of as many.
+	RequestsPerMinute int `koanf:"requestsPerMinute"`
+
+	// MaxStored caps the bytes of unread, unexpired secrets a client has stored, each counted with
+	// a fixed overhead. It defaults to defaultStoredSecrets times Limits.MaxSecretSize.
+	MaxStored Size `koanf:"maxStored"`
+
+	// MaxTransfers caps the uploads and downloads a client has in progress at once.
+	MaxTransfers int `koanf:"maxTransfers"`
 }
 
 // Size is a number of bytes. In the config it is an integer or a string like "512MiB" or "20MB".
@@ -202,7 +245,7 @@ func (s Size) String() string {
 }
 
 func DefaultConfig() *Config {
-	return &Config{
+	c := &Config{
 		Http: Http{
 			Host:    "127.0.0.1",
 			Port:    7478,
@@ -212,6 +255,7 @@ func DefaultConfig() *Config {
 			TrustedProxies:  []string{"127.0.0.0/8", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"},
 			ShutdownDelay:   0,
 			ShutdownTimeout: 30 * time.Second,
+			MaxConnections:  1024,
 		},
 		Logs: Logs{
 			Level:      "INFO",
@@ -232,8 +276,23 @@ func DefaultConfig() *Config {
 			MaxSecretSize: 26 << 20,
 			DefaultTTL:    24 * time.Hour,
 			MaxTTL:        7 * 24 * time.Hour,
+			Client: ClientLimits{
+				// Creating or viewing a secret takes two requests, so this is far above what a person does.
+				RequestsPerMinute: 120,
+				MaxTransfers:      defaultMaxTransfers,
+			},
 		},
 	}
+
+	c.deriveLimits()
+
+	return c
+}
+
+// deriveLimits sets the limits that follow limits.maxSecretSize.
+func (c *Config) deriveLimits() {
+	c.Limits.MaxInFlight = defaultInFlightSecrets * c.Limits.MaxSecretSize
+	c.Limits.Client.MaxStored = defaultStoredSecrets * c.Limits.MaxSecretSize
 }
 
 // New loads the config: the defaults, then the config file, then EMBRR__ env vars. configPath is a
@@ -280,6 +339,10 @@ func (c *Config) validate() error {
 		return errors.New("http.shutdownTimeout must be at least 1s")
 	}
 
+	if c.Http.MaxConnections < 0 {
+		return errors.New("http.maxConnections must not be negative, 0 turns it off")
+	}
+
 	if err := validLogLevel(c.Logs.Level); err != nil {
 		return err
 	}
@@ -295,6 +358,24 @@ func (c *Config) validate() error {
 
 	if c.Limits.DefaultTTL < MinTTL || c.Limits.DefaultTTL > c.Limits.MaxTTL {
 		return errors.Errorf("limits.defaultTTL must be between %s and limits.maxTTL (%s)", MinTTL, c.Limits.MaxTTL)
+	}
+
+	// A smaller budget refuses the largest secrets for good.
+	if c.Limits.MaxInFlight < c.Limits.MaxSecretSize {
+		return errors.Errorf("limits.maxInFlight (%s) must be at least limits.maxSecretSize (%s)", c.Limits.MaxInFlight, c.Limits.MaxSecretSize)
+	}
+
+	if c.Limits.Client.RequestsPerMinute < 0 {
+		return errors.New("limits.client.requestsPerMinute must not be negative, 0 turns it off")
+	}
+
+	// A smaller quota refuses the largest secrets for good.
+	if c.Limits.Client.MaxStored != 0 && c.Limits.Client.MaxStored < c.Limits.MaxSecretSize {
+		return errors.Errorf("limits.client.maxStored (%s) must be 0 or at least limits.maxSecretSize (%s)", c.Limits.Client.MaxStored, c.Limits.MaxSecretSize)
+	}
+
+	if c.Limits.Client.MaxTransfers < 0 {
+		return errors.New("limits.client.maxTransfers must not be negative, 0 turns it off")
 	}
 
 	// The API speaks whole seconds.
@@ -405,6 +486,18 @@ func (c *Config) load(configPath string) error {
 
 	if err := k.Unmarshal("", c); err != nil {
 		return errors.Wrap(err, "could not decode config")
+	}
+
+	// What the config leaves unset follows the limit it may have changed.
+	maxInFlight, maxStored := c.Limits.MaxInFlight, c.Limits.Client.MaxStored
+	c.deriveLimits()
+
+	if k.Exists("limits.maxInFlight") {
+		c.Limits.MaxInFlight = maxInFlight
+	}
+
+	if k.Exists("limits.client.maxStored") {
+		c.Limits.Client.MaxStored = maxStored
 	}
 
 	return nil

@@ -47,9 +47,10 @@ func Run(t *testing.T, newStore Factory) {
 
 		require.NoError(t, s.Store(t.Context(), "id0000000001", secret))
 
-		expiresAt, err := s.Peek(t.Context(), "id0000000001", hash("token"))
+		info, err := s.Peek(t.Context(), "id0000000001", hash("token"))
 		require.NoError(t, err)
-		assert.True(t, secret.ExpiresAt.Equal(expiresAt), "peek returns the expiry: want %s got %s", secret.ExpiresAt, expiresAt)
+		assert.True(t, secret.ExpiresAt.Equal(info.ExpiresAt), "peek returns the expiry: want %s got %s", secret.ExpiresAt, info.ExpiresAt)
+		assert.EqualValues(t, len(secret.Blob), info.Size, "peek returns the size of the blob")
 
 		_, err = s.Peek(t.Context(), "id0000000001", hash("token"))
 		require.NoError(t, err, "peek does not consume")
@@ -155,6 +156,10 @@ func Run(t *testing.T, newStore Factory) {
 		secret.Blob = bytes.Repeat([]byte{0x00, 0xff, 0x01}, 1<<16)
 
 		require.NoError(t, s.Store(t.Context(), "id0000000005", secret))
+
+		info, err := s.Peek(t.Context(), "id0000000005", hash("token"))
+		require.NoError(t, err)
+		assert.EqualValues(t, len(secret.Blob), info.Size, "peek returns the size without the blob")
 
 		got, err := s.Take(t.Context(), "id0000000005", hash("token"))
 		require.NoError(t, err)

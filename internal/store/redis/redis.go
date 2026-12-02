@@ -9,6 +9,7 @@ import (
 	"crypto/subtle"
 	"encoding/binary"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/autobrr/embrr/internal/store"
@@ -67,14 +68,14 @@ end
 local unclaimed = string.rep("\0", 16)
 `
 
-// peekScript returns the header of the value when the token matches and no Take has claimed it. It
-// reads only the header, so a large blob does not cross the wire.
+// peekScript returns the header of the value and the length of the value when the token matches
+// and no Take has claimed it. It reads only the header, so a large blob does not cross the wire.
 var peekScript = redis.NewScript(compareHashLua + `
 local header = redis.call("GETRANGE", KEYS[1], 0, 55)
 if not matches(header, ARGV[1]) or string.sub(header, 41, 56) ~= unclaimed then
 	return false
 end
-return header
+return {header, redis.call("STRLEN", KEYS[1])}
 `)
 
 // claimScript marks the value as taken by the claim in ARGV[2] when the token matches, and returns
@@ -82,6 +83,10 @@ return header
 // lengthening it. Run again with the same claim, as go-redis does after a lost reply, it returns 1
 // again. Any other claim gets nil, as a wrong token does. It reads only the header, so a wrong token
 // costs what a missing key costs.
+//
+// PEXPIRE comes before SETRANGE on purpose. A Redis over its maxmemory refuses the first write of a
+// script when that write may grow memory, as SETRANGE may, and allows it after any other write. A
+// full Redis must still hand out secrets, since that is what makes room again.
 var claimScript = redis.NewScript(compareHashLua + `
 local header = redis.call("GETRANGE", KEYS[1], 0, 55)
 if not matches(header, ARGV[1]) then
@@ -89,12 +94,16 @@ if not matches(header, ARGV[1]) then
 end
 local claim = string.sub(header, 41, 56)
 if claim == unclaimed then
-	redis.call("SETRANGE", KEYS[1], 40, ARGV[2])
 	local grace = tonumber(ARGV[3])
 	local ttl = redis.call("PTTL", KEYS[1])
-	if ttl < 0 or ttl > grace then
-		redis.call("PEXPIRE", KEYS[1], grace)
+	if ttl == 0 then
+		return false
 	end
+	if ttl < 0 or ttl > grace then
+		ttl = grace
+	end
+	redis.call("PEXPIRE", KEYS[1], ttl)
+	redis.call("SETRANGE", KEYS[1], 40, ARGV[2])
 elseif claim ~= ARGV[2] then
 	return false
 end
@@ -113,17 +122,22 @@ return 0
 // back on the key, so the secret can be taken again. It runs when a Take could not read the secret
 // it claimed, and does nothing when the value carries another claim or none. The expiry is the time
 // embrr wrote, read against the clock of Redis, so it is off by the difference of the two.
+//
+// PEXPIREAT goes first for the reason claimScript gives. An expiry in the past deletes the key, and
+// SETRANGE on a missing key would create one, hence the EXISTS.
 var releaseScript = redis.NewScript(`
 local header = redis.call("GETRANGE", KEYS[1], 32, 55)
 if #header ~= 24 or string.sub(header, 9, 24) ~= ARGV[1] then
 	return 0
 end
-redis.call("SETRANGE", KEYS[1], 40, string.rep("\0", 16))
 local expiresAt = 0
 for i = 1, 8 do
 	expiresAt = expiresAt * 256 + string.byte(header, i)
 end
 redis.call("PEXPIREAT", KEYS[1], string.format("%.0f", expiresAt))
+if redis.call("EXISTS", KEYS[1]) == 1 then
+	redis.call("SETRANGE", KEYS[1], 40, string.rep("\0", 16))
+end
 return 1
 `)
 
@@ -175,7 +189,49 @@ func New(ctx context.Context, log zerolog.Logger, url, prefix string, maxSecretS
 		return nil, errors.Wrapf(err, "could not connect to redis: %s", opts.Addr)
 	}
 
+	s.checkEvictionPolicy(ctx)
+
 	return s, nil
+}
+
+// checkEvictionPolicy warns when Redis deletes keys to make room. Every secret has a TTL, so the
+// volatile policies evict secrets as much as the allkeys ones do, and a client that uploads large
+// secrets then deletes other people's unread ones. Only noeviction refuses the upload instead.
+func (s *Store) checkEvictionPolicy(ctx context.Context) {
+	policy, err := s.evictionPolicy(ctx)
+	if err != nil {
+		s.log.Warn().Err(err).Msg("could not read the redis eviction policy, set maxmemory-policy noeviction so a full redis refuses new secrets instead of deleting unread ones")
+		return
+	}
+
+	if policy != "noeviction" {
+		s.log.Warn().Str("policy", policy).Msg("redis deletes unread secrets when it is full, set maxmemory-policy noeviction to refuse new secrets instead")
+		return
+	}
+
+	s.log.Debug().Str("policy", policy).Msg("redis eviction policy")
+}
+
+// evictionPolicy asks CONFIG first and INFO when that is refused, as managed Redis services often
+// refuse CONFIG.
+func (s *Store) evictionPolicy(ctx context.Context) (string, error) {
+	values, err := s.client.ConfigGet(ctx, "maxmemory-policy").Result()
+	if policy, ok := values["maxmemory-policy"]; err == nil && ok {
+		return policy, nil
+	}
+
+	info, err := s.client.Info(ctx, "memory").Result()
+	if err != nil {
+		return "", errors.Wrap(err, "could not read redis memory info")
+	}
+
+	for line := range strings.SplitSeq(info, "\n") {
+		if policy, ok := strings.CutPrefix(strings.TrimSpace(line), "maxmemory_policy:"); ok {
+			return policy, nil
+		}
+	}
+
+	return "", errors.New("redis memory info has no maxmemory_policy")
 }
 
 // claimGrace outlasts every attempt go-redis makes to read a claimed value, so a slow reply that is
@@ -202,6 +258,10 @@ func (s *Store) Store(ctx context.Context, id string, secret store.Secret) error
 	value = append(value, secret.Blob...)
 
 	ok, err := s.client.SetNX(ctx, s.key(id), value, ttl).Result()
+	if isOOM(err) {
+		return store.ErrFull
+	}
+
 	if err != nil {
 		return errors.Wrap(err, "could not store secret")
 	}
@@ -227,21 +287,29 @@ func (s *Store) Store(ctx context.Context, id string, secret store.Secret) error
 	return store.ErrExists
 }
 
-func (s *Store) Peek(ctx context.Context, id string, tokenHash store.TokenHash) (time.Time, error) {
-	header, err := peekScript.Run(ctx, s.client, []string{s.key(id)}, tokenHash[:]).Text()
+func (s *Store) Peek(ctx context.Context, id string, tokenHash store.TokenHash) (store.Info, error) {
+	reply, err := peekScript.Run(ctx, s.client, []string{s.key(id)}, tokenHash[:]).Slice()
 	if errors.Is(err, redis.Nil) {
-		return time.Time{}, store.ErrNotFound
+		return store.Info{}, store.ErrNotFound
 	}
 
 	if err != nil {
-		return time.Time{}, errors.Wrap(err, "could not run redis peek script")
+		return store.Info{}, errors.Wrap(err, "could not run redis peek script")
 	}
 
-	if len(header) != headerSize {
-		return time.Time{}, errors.Errorf("malformed value for secret: %s", id)
+	var header string
+	var length int64
+
+	if len(reply) == 2 {
+		header, _ = reply[0].(string)
+		length, _ = reply[1].(int64)
 	}
 
-	return expiresAt([]byte(header)), nil
+	if len(header) != headerSize || length < headerSize {
+		return store.Info{}, errors.Errorf("malformed value for secret: %s", id)
+	}
+
+	return store.Info{ExpiresAt: expiresAt([]byte(header)), Size: length - headerSize}, nil
 }
 
 // Take claims the secret, reads it, and then deletes it. A script that deleted as it read would
@@ -330,6 +398,13 @@ func newClaim() [claimSize]byte {
 	claim[0] |= 0x80
 
 	return claim
+}
+
+// isOOM reports whether Redis refused a write because it is at its maxmemory and evicts nothing.
+func isOOM(err error) bool {
+	var rerr redis.Error
+
+	return errors.As(err, &rerr) && strings.HasPrefix(rerr.Error(), "OOM ")
 }
 
 func expiresAt(value []byte) time.Time {

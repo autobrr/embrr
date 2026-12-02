@@ -2,8 +2,11 @@ package redis
 
 import (
 	"bytes"
+	"encoding/binary"
+	"fmt"
 	"net"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -13,6 +16,7 @@ import (
 	"github.com/autobrr/embrr/internal/store/storetest"
 
 	"github.com/alicebob/miniredis/v2"
+	"github.com/alicebob/miniredis/v2/server"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -256,7 +260,8 @@ func TestStore_TakeReleasesItsClaimWhenItFails(t *testing.T) {
 		match string
 	}{
 		{name: "the claim reply is lost", match: "\r\neval"},
-		{name: "the read fails", match: "\r\nget\r\n"},
+		// The whole GET command, since CONFIG GET at startup has get as its second word.
+		{name: "the read fails", match: "*2\r\n$3\r\nget\r\n"},
 	}
 
 	for _, tt := range tests {
@@ -356,4 +361,120 @@ func TestNew_Errors(t *testing.T) {
 
 func TestMaxBlobSize(t *testing.T) {
 	assert.EqualValues(t, maxBlobSize, config.MaxRedisSecretSize, "config refuses a limit the store cannot hold")
+}
+
+func TestNew_EvictionPolicy(t *testing.T) {
+	const infoMemory = "# Memory\r\nused_memory:1000\r\nmaxmemory:104857600\r\nmaxmemory_policy:%s\r\n"
+
+	tests := []struct {
+		name   string
+		config string
+		info   string
+		warn   string
+	}{
+		{name: "noeviction", config: "noeviction"},
+		{name: "evicting", config: "allkeys-lru", warn: "redis deletes unread secrets when it is full"},
+		{name: "volatile", config: "volatile-ttl", warn: "redis deletes unread secrets when it is full"},
+		{name: "config refused, info noeviction", info: "noeviction"},
+		{name: "config refused, info evicting", info: "volatile-lru", warn: "redis deletes unread secrets when it is full"},
+		{name: "both refused", warn: "could not read the redis eviction policy"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mr := miniredis.RunT(t)
+
+			// miniredis knows neither CONFIG nor INFO memory, so the test answers them as a Redis server
+			// or a managed one that refuses CONFIG would.
+			require.NoError(t, mr.Server().Register("CONFIG", func(c *server.Peer, _ string, args []string) {
+				if tt.config == "" {
+					c.WriteError("ERR unknown command 'CONFIG'")
+					return
+				}
+
+				c.WriteLen(2)
+				c.WriteBulk("maxmemory-policy")
+				c.WriteBulk(tt.config)
+			}))
+
+			mr.Server().SetPreHook(func(c *server.Peer, cmd string, args ...string) bool {
+				if !strings.EqualFold(cmd, "INFO") || len(args) != 1 || !strings.EqualFold(args[0], "memory") {
+					return false
+				}
+
+				if tt.info == "" {
+					c.WriteError("ERR section (memory) is not supported")
+					return true
+				}
+
+				c.WriteBulk(fmt.Sprintf(infoMemory, tt.info))
+
+				return true
+			})
+
+			var logs bytes.Buffer
+
+			s, err := New(t.Context(), zerolog.New(&logs), "redis://"+mr.Addr()+"/0", "embrr:", testMaxSecretSize)
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = s.Close() })
+
+			if tt.warn == "" {
+				assert.NotContains(t, logs.String(), `"level":"warn"`)
+				return
+			}
+
+			assert.Contains(t, logs.String(), `"level":"warn"`)
+			assert.Contains(t, logs.String(), tt.warn)
+		})
+	}
+}
+
+func TestStore_FullRedis(t *testing.T) {
+	mr := miniredis.RunT(t)
+	s := newTestStore(t, "redis://"+mr.Addr()+"/0")
+	secret := storeOne(t, s, "abcdefghijkl")
+
+	mr.SetError("OOM command not allowed when used memory > 'maxmemory'.")
+
+	err := s.Store(t.Context(), "fullfullfull", store.Secret{
+		TokenHash: secret.TokenHash,
+		Blob:      []byte("does not fit"),
+		ExpiresAt: time.Now().Add(time.Hour),
+	})
+	assert.ErrorIs(t, err, store.ErrFull, "a full redis answers like a full memory store")
+
+	mr.SetError("ERR something else")
+
+	err = s.Store(t.Context(), "fullfullfull", secret)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, store.ErrFull, "only OOM is full")
+
+	mr.SetError("")
+
+	got, err := s.Take(t.Context(), "abcdefghijkl", secret.TokenHash)
+	require.NoError(t, err)
+	assert.Equal(t, secret.Blob, got.Blob)
+}
+
+func TestStore_ReleaseAfterExpiry(t *testing.T) {
+	mr := miniredis.RunT(t)
+	s := newTestStore(t, "redis://"+mr.Addr()+"/0")
+
+	key := "embrr:abcdefghijkl"
+	claim := newClaim()
+
+	// A claimed value whose own expiry has passed while the claim's grace kept it.
+	value := make([]byte, 0, headerSize+4)
+	value = append(value, make([]byte, hashSize)...)
+	value = binary.BigEndian.AppendUint64(value, uint64(time.Now().Add(-time.Second).UnixMilli()))
+	value = append(value, claim[:]...)
+	value = append(value, "blob"...)
+
+	require.NoError(t, mr.Set(key, string(value)))
+	mr.SetTTL(key, time.Minute)
+
+	n, err := releaseScript.Run(t.Context(), s.client, []string{key}, claim[:]).Int()
+	require.NoError(t, err)
+	assert.Equal(t, 1, n)
+	assert.False(t, mr.Exists(key), "the expired secret is deleted, and no empty value is left in its place")
 }
