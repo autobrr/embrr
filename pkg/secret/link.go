@@ -136,6 +136,12 @@ func (l Link) APIURL() string {
 	return l.Server + "/api/v1"
 }
 
+// NormalizeServer validates a server URL, an http or https origin plus an optional base path, and
+// returns it without a trailing slash. It is the form NewLink and Link.Server use.
+func NormalizeServer(server string) (string, error) {
+	return normalizeServer(server)
+}
+
 func normalizeServer(server string) (string, error) {
 	u, err := url.Parse(strings.TrimSpace(server))
 	if err != nil {

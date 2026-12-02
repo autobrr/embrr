@@ -1,0 +1,144 @@
+package client
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/autobrr/embrr/pkg/secret"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestClient_Requests(t *testing.T) {
+	key := secret.NewKey()
+	token := key.AccessToken()
+
+	var seen []*http.Request
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Clone(r.Context()))
+
+		switch {
+		case r.URL.Path == "/base/api/v1/config":
+			io.WriteString(w, `{"version":"1.0.0","maxSecretSize":100,"ttl":{"min":60,"default":3600,"max":86400}}`)
+		case r.Method == http.MethodPost:
+			w.WriteHeader(http.StatusCreated)
+			io.WriteString(w, `{"id":"Kx7mP2nQa81Z","expiresAt":"2030-01-02T15:04:05Z"}`)
+		case r.Method == http.MethodHead:
+			w.Header().Set(headerExpiresAt, "2030-01-02T15:04:05Z")
+		default:
+			w.Header().Set(headerExpiresAt, "2030-01-02T15:04:05Z")
+			io.WriteString(w, "blobdata")
+		}
+	}))
+	defer srv.Close()
+
+	c := New(srv.URL+"/base/", "1.2.3")
+
+	cfg, err := c.Config(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, Config{Version: "1.0.0", MaxSecretSize: 100, TTL: TTLConfig{Min: 60, Default: 3600, Max: 86400}}, cfg)
+
+	created, err := c.Create(t.Context(), token, []byte("blob"), 2*time.Hour)
+	require.NoError(t, err)
+	assert.Equal(t, "Kx7mP2nQa81Z", created.ID)
+	assert.Equal(t, time.Date(2030, 1, 2, 15, 4, 5, 0, time.UTC), created.ExpiresAt.UTC())
+
+	last := seen[len(seen)-1]
+	assert.Equal(t, "ttl=7200", last.URL.RawQuery)
+	assert.Equal(t, token.String(), last.Header.Get(headerToken))
+	assert.Equal(t, "embrr/1.2.3", last.Header.Get("User-Agent"))
+	assert.Equal(t, "application/octet-stream", last.Header.Get("Content-Type"))
+
+	_, err = c.Create(t.Context(), token, []byte("blob"), 0)
+	require.NoError(t, err)
+	assert.Empty(t, seen[len(seen)-1].URL.RawQuery)
+
+	expires, err := c.Peek(t.Context(), "Kx7mP2nQa81Z", token)
+	require.NoError(t, err)
+	assert.False(t, expires.IsZero())
+	assert.Equal(t, http.MethodHead, seen[len(seen)-1].Method)
+
+	blob, _, err := c.Take(t.Context(), "Kx7mP2nQa81Z", token, 100)
+	require.NoError(t, err)
+	assert.Equal(t, "blobdata", string(blob))
+}
+
+func TestClient_Errors(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/api/v1/config"):
+			w.WriteHeader(http.StatusNotFound)
+		case r.Method == http.MethodPost:
+			w.WriteHeader(http.StatusRequestEntityTooLarge)
+			io.WriteString(w, `{"error":"secret is larger than 10 bytes"}`)
+		case strings.HasSuffix(r.URL.Path, "/redirect"):
+			http.Redirect(w, r, "/elsewhere", http.StatusMovedPermanently)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	token := secret.NewKey().AccessToken()
+	c := New(srv.URL, "dev")
+
+	_, err := c.Config(t.Context())
+	var apiErr *APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusNotFound, apiErr.Status)
+
+	_, err = c.Create(t.Context(), token, []byte("x"), 0)
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusRequestEntityTooLarge, apiErr.Status)
+	assert.Contains(t, apiErr.Error(), "larger than 10 bytes")
+
+	_, err = c.Peek(t.Context(), "Kx7mP2nQa81Z", token)
+	assert.ErrorIs(t, err, ErrNotFound)
+
+	_, _, err = c.Take(t.Context(), "Kx7mP2nQa81Z", token, 0)
+	assert.ErrorIs(t, err, ErrNotFound)
+
+	// A redirect is not followed, so the token never leaves for another place.
+	_, _, err = c.Take(t.Context(), "redirect", token, 0)
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusMovedPermanently, apiErr.Status)
+}
+
+func TestClient_TakeIsCapped(t *testing.T) {
+	for name, chunked := range map[string]bool{"content length": false, "chunked": true} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if chunked {
+					w.(http.Flusher).Flush()
+				}
+
+				io.WriteString(w, strings.Repeat("a", 50))
+			}))
+			defer srv.Close()
+
+			token := secret.NewKey().AccessToken()
+			c := New(srv.URL, "dev")
+
+			_, _, err := c.Take(t.Context(), "Kx7mP2nQa81Z", token, 49)
+			require.Error(t, err)
+
+			blob, _, err := c.Take(t.Context(), "Kx7mP2nQa81Z", token, 50)
+			require.NoError(t, err)
+			assert.Len(t, blob, 50)
+		})
+	}
+}
+
+func TestClient_ErrorDoesNotLeakTheURL(t *testing.T) {
+	c := New("http://127.0.0.1:1", "dev")
+
+	_, _, err := c.Take(t.Context(), "Kx7mP2nQa81Z", secret.NewKey().AccessToken(), 0)
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "Kx7mP2nQa81Z")
+}

@@ -12,7 +12,7 @@ How the link, the encryption and the API work is in [docs/protocol.md](docs/prot
 
 ## Install
 
-Release archives for Linux, macOS, Windows and FreeBSD on amd64 and arm64 are on the [releases page](https://github.com/autobrr/embrr/releases). Each holds the `embrr-server` binary, which has the web UI built in.
+Release archives for Linux, macOS, Windows and FreeBSD on amd64 and arm64 are on the [releases page](https://github.com/autobrr/embrr/releases). The `embrr-server` archives hold the server, which has the web UI built in, and the `embrr` archives hold the [CLI](#cli).
 
 The Docker image is `ghcr.io/autobrr/embrr`. [distrib/docker/compose.yml](distrib/docker/compose.yml) is a starting point, with an optional Redis service.
 
@@ -77,6 +77,66 @@ embrr speaks plain HTTP. Put a reverse proxy with TLS in front of it. Browsers o
 - Health checks are at `<base URL>/api/healthz/liveness` and `<base URL>/api/healthz/readiness`. Readiness fails when the store does not respond.
 
 Anyone who can reach the server can store a secret. Limit who that is in the proxy or the network if that matters to you.
+
+## CLI
+
+`embrr` is a command line client for any embrr server. It encrypts on your machine like the web client does, and a link made by one opens in the other.
+
+### Install
+
+```sh
+go install github.com/autobrr/embrr/cmd/embrr@latest
+```
+
+Release binaries for Linux, macOS, Windows and FreeBSD are on the [releases page](https://github.com/autobrr/embrr/releases), in the `embrr_` archives.
+
+### Server
+
+There is no default server. `create` takes it from, in this order:
+
+1. `--server https://example.com/embrr`
+2. the `EMBRR_SERVER` environment variable
+3. `server = "https://example.com/embrr"` in `config.toml` in the `embrr` folder of your user config directory (`~/.config/embrr/config.toml` on Linux), or in the file `--config` names
+
+The server URL is the origin plus the base path, if the server has one. `view` needs no setting, because the link carries the server.
+
+### Create
+
+```sh
+embrr create --text 's3cr3t'
+printf 's3cr3t' | embrr create --ttl 1h
+embrr create --file id_ed25519 --ttl 3d
+embrr create --text 'passphrase in the vault' --file id_ed25519
+embrr create --text 's3cr3t' --lang pt-BR
+```
+
+- Text comes from `--text`, or from stdin when stdin is not a terminal. `--text -` forces stdin. Text is kept byte for byte, so the newline that `echo` adds stays in the secret: use `printf` or `echo -n` to leave it out. With `--file`, stdin is read only for `--text -`.
+- `--file` attaches one file. Its name is the base name, and its type comes from the extension or the content.
+- `--ttl` is a Go duration (`30m`, `24h`) and also takes days (`3d`, `1d12h`). The default is the server's, and a value outside the server's range is refused before anything is uploaded. A secret over the server's size limit is refused before upload too.
+- The link is printed on stdout alone, so `url=$(embrr create ...)` captures just the link. On a terminal a short summary goes to stderr. `--quiet` prints only the link and `--json` prints `{"schema":1,"id","url","expiresAt","ttlSeconds","hasFile"}`.
+
+### View
+
+```sh
+embrr view 'https://example.com/s/Kx7mP2nQa81Z#...'
+printf '%s' "$url" | embrr view
+embrr view --output ~/Downloads/ "$url"
+embrr view --output - "$url" > out.bin
+embrr view --peek "$url"
+```
+
+The server deletes a secret when it hands it over, so a link opens once. Text goes to stdout. A file is saved with mode 0600 under its own name in the current directory, or where `--output` says: a directory, an exact path, or `-` for raw bytes on stdout (the text then goes to stderr). A file that already exists is never overwritten: the new one is numbered (`report (1).pdf`), unless `--force` is set. If the file cannot be written where it should go, it is saved in the temp directory and the path is printed, because the secret cannot be fetched again.
+
+`--peek` only checks that the secret is still there and when it expires, without using it up. `--json` prints `{"schema":1,"text","file":null|{"path","name","mime","size"}}`.
+
+### Scripts and CI
+
+```sh
+url=$(embrr create --text "$TOKEN" --ttl 1h --json | jq -r .url)
+embrr view "$url" > token.txt
+```
+
+Exit codes: `0` success, `1` runtime or API error (server unreachable, secret not found, already viewed or expired), `2` usage error (bad flag, no server set, malformed link). Errors are one line on stderr. Colour is used only on a terminal and `NO_COLOR` turns it off.
 
 ## Development
 

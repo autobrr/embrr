@@ -34,12 +34,19 @@ tasks:
     cmds:
       - task: web:build
       - task: build:server
+      - task: build:cli
 
   build:server:
     desc: Build embrr-server into bin/
     deps: [deps]
     cmds:
       - go build -ldflags "{{.LDFLAGS}}" -o {{.BINDIR}}/embrr-server ./cmd/embrr-server
+
+  build:cli:
+    desc: Build embrr into bin/
+    deps: [deps]
+    cmds:
+      - go build -ldflags "{{.LDFLAGS}}" -o {{.BINDIR}}/embrr ./cmd/embrr
 
   web:install:
     desc: Install the web client's dependencies
@@ -122,3 +129,4 @@ tasks:
       - task: all
       - mkdir -p {{.DESTDIR}}{{.PREFIX}}/bin
       - cp -f {{.BINDIR}}/embrr-server {{.DESTDIR}}{{.PREFIX}}/bin
+      - cp -f {{.BINDIR}}/embrr {{.DESTDIR}}{{.PREFIX}}/bin
