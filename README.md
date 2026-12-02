@@ -47,8 +47,8 @@ Settings come from the defaults, then the config file, then env vars. An env var
 | `http.baseUrl` | `EMBRR__HTTP_BASE_URL` | `/` | Path embrr is served under, like `/embrr`. |
 | `http.trustedProxies` | `EMBRR__HTTP_TRUSTED_PROXIES` | loopback and private ranges | Addresses and CIDR ranges of the reverse proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` embrr believes. Comma-separated in the env var. See [Reverse proxy](#reverse-proxy). |
 | `http.shutdownDelay` | `EMBRR__HTTP_SHUTDOWN_DELAY` | `0s` | How long readiness fails after a stop signal while embrr still serves, so a load balancer stops sending first. See [Shutdown](#shutdown). |
-| `http.maxConnections` | `EMBRR__HTTP_MAX_CONNECTIONS` | `1024` | Connections open at once, from all clients. Past it new connections wait until one closes. `0` for no cap. See [Limits](#limits). |
 | `http.shutdownTimeout` | `EMBRR__HTTP_SHUTDOWN_TIMEOUT` | `30s` | How long requests in flight get to finish after that. At least `1s`. A download cut off is a lost secret. |
+| `http.maxConnections` | `EMBRR__HTTP_MAX_CONNECTIONS` | `1024` | Connections open at once, from all clients. Past it new connections wait until one closes. `0` for no cap. See [Limits](#limits). |
 | `logs.level` | `EMBRR__LOGS_LEVEL` | `info` | `trace`, `debug`, `info`, `warn` or `error`. `info` logs each request, `debug` adds health checks. See [What embrr logs](#what-embrr-logs). |
 | `logs.path` | `EMBRR__LOGS_PATH` | empty | Directory for `embrr.log`. Empty logs to stderr only. |
 | `logs.maxSize` | `EMBRR__LOGS_MAX_SIZE` | `50` | Size in MB at which the log file rotates. |
