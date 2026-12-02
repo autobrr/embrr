@@ -120,13 +120,11 @@ jobs:
       contents: write
     steps:
       # The attest job signs the archives through GitHub's artifact attestations, which a private
-      # repository on the Free plan cannot use. Failing here stops GoReleaser from publishing a
-      # release that the attest job then cannot attest.
-      - name: Require a public repository
-        if: github.event.repository.visibility != 'public'
-        run: |
-          echo "::error::Artifact attestations need a public repository on this plan; make the repository public before tagging a release."
-          exit 1
+      # repository on the Free plan cannot use. A tag in a private repository still releases, so the
+      # pipeline can be tried before the repository opens, and says what the release lacks.
+      - name: Warn that a private repository cannot attest
+        if: github.event.repository.private
+        run: echo "::warning::This repository is private, so the archives of this release carry no build attestation."
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -174,6 +172,7 @@ jobs:
   # GoReleaser, and the signing step cannot write to the release.
   attest:
     name: Attest release archives
+    if: ${{ !github.event.repository.private }}
     needs: [ release ]
     runs-on: ubuntu-latest
     permissions:
