@@ -2,7 +2,7 @@
 # multi-platform image names its index, so it pins every platform at once.
 #
 # The web build is the same on every platform, so it runs once, on the builder's.
-FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c AS web-builder
+FROM --platform=$BUILDPLATFORM node:25-alpine@sha256:bdf2cca6fe3dabd014ea60163eca3f0f7015fbd5c7ee1b0e9ccb4ced6eb02ef4 AS web-builder
 
 # The first pnpm call below makes Corepack download the pnpm in packageManager and check it against
 # the hash there. That package then downloads its native binary and checks npm's registry
