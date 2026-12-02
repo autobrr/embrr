@@ -6,7 +6,7 @@ import { LANGUAGES, currentLanguage, pickLanguage, type LanguageCode } from "@ap
 import { NAV, REPO_URL } from "@content/site";
 import type { LayoutProps } from "@designs/types";
 import { nextTheme, setTheme, useTheme } from "@utils/theme";
-import { appConfig } from "@utils/utils";
+import { appConfig, skipToContent } from "@utils/utils";
 
 import { Wordmark } from "./logo";
 import { ICON_BUTTON } from "./styles";
@@ -20,7 +20,7 @@ export function Layout({ children }: LayoutProps) {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:shadow-lg">
+      <a href="#main" onClick={skipToContent} className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:shadow-lg">
         {t("nav.skip")}
       </a>
       <header className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-4 pb-2 sm:px-6 sm:pt-6">

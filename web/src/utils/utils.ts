@@ -35,6 +35,13 @@ export const focusHeading = () => {
   document.querySelector<HTMLElement>("#main h1")?.focus();
 };
 
+// skipToContent is the click handler of a skip link. The page has a <base href>, which a bare
+// "#main" resolves against, so following the link would leave the page.
+export const skipToContent = (e: { preventDefault: () => void }) => {
+  e.preventDefault();
+  focusHeading();
+};
+
 export function classNames(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(" ");
 }
