@@ -1,3 +1,4 @@
+import type { MouseEvent } from "react";
 import { Link, Outlet } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, Languages, Monitor, Moon, Sun } from "lucide-react";
@@ -14,12 +15,19 @@ const REPO_URL = "https://github.com/autobrr/embrr";
 const NAV_LINK =
   "rounded-lg px-3 py-2 text-sm font-medium text-ink-2 transition hover:bg-surface-2 hover:text-ink cursor-pointer data-[status=active]:text-ink data-[status=active]:bg-surface-2";
 
+// The page has a <base href>, which a bare "#main" resolves against, so following the skip link
+// would load the create page. The click moves the focus itself.
+const skipToMain = (e: MouseEvent<HTMLAnchorElement>) => {
+  e.preventDefault();
+  document.getElementById("main")?.focus();
+};
+
 export function Layout() {
   const { t } = useTranslation();
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:shadow-lg">
+      <a href="#main" onClick={skipToMain} className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:shadow-lg">
         {t("nav.skip")}
       </a>
       <header className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-4 pb-2 sm:px-6 sm:pt-6">
@@ -37,7 +45,7 @@ export function Layout() {
         </div>
       </header>
 
-      <main id="main" className="flex-1 px-4 pt-6 pb-16 sm:px-6 sm:pt-10">
+      <main id="main" tabIndex={-1} className="flex-1 px-4 pt-6 pb-16 focus:outline-none sm:px-6 sm:pt-10">
         <Outlet/>
       </main>
 
