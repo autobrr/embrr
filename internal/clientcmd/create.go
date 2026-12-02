@@ -22,8 +22,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const createExample = `  embrr create --text 's3cr3t'
-  printf 's3cr3t' | embrr create --ttl 1h
+const createExample = `  embrr create --ttl 1h < token.txt
+  pass show db/prod | embrr create
   embrr create --file id_ed25519 --text 'passphrase is in the vault' --ttl 3d
   url=$(embrr create --file report.pdf --quiet)`
 

@@ -37,6 +37,7 @@ Decided behaviour that can read as an oversight. Keep it when changing nearby co
 - **A page load does not consume.** The view page fetches the secret only after the visitor asks for it, because chat apps and mail scanners open links on their own.
 - **The CLI reads stdin only when it has to.** `create` reads text from stdin only when there is no `--file`, or for `--text -`, so a script that inherits an open stdin does not hang.
 - **A viewed secret is never lost to a failed write.** `view` falls back to a temp file and reports it, because the server has already deleted the secret.
+- **A sender's dot name is saved with a `_` in front.** `view` saves `.env` as `_.env`, in the working directory or an `--output` directory, and says so on stderr, because `.bash_profile` in a home directory is code the next shell runs. The file is not refused, since `.env` is a normal thing to send. `--output` with an exact path keeps the name the user typed, and `--json` reports the sent name in `name` and the real `path`.
 - **No accounts.** Anyone who can reach the server can store a secret. Limiting who that is belongs to the network or the reverse proxy in front.
 
 ## Pull Requests

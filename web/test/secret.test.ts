@@ -123,8 +123,18 @@ describe("names", () => {
   });
 
   it("trims Go's spaces only", () => {
-    expect(sanitizeName("\u0085\u00a0name\u3000", "text/plain")).toBe("name");
+    expect(sanitizeName("\u00a0name\u3000", "text/plain")).toBe("name");
     expect(sanitizeName("\ufeffname", "text/plain")).toBe("\ufeffname");
+  });
+
+  it("maps C1 controls before it trims, so NEL is not taken for a space", () => {
+    expect(sanitizeName("\u0085name", "text/plain")).toBe("_name");
+  });
+
+  it("maps C1 and bidi controls to _", () => {
+    expect(sanitizeName("a\u009b2Jb.txt", "text/plain")).toBe("a_2Jb.txt");
+    expect(sanitizeName("invoice\u202efdp.sh", "application/pdf")).toBe("invoice_fdp.sh");
+    expect(sanitizeName("\u2066x\u2069\u061c\u200e\u200f.txt", "text/plain")).toBe("_x____.txt");
   });
 
   it("repairs a mime type that is not printable ASCII", () => {

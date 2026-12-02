@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/autobrr/embrr/pkg/secret"
 
@@ -22,17 +24,24 @@ const (
 	headerToken     = "X-Embrr-Token"
 	headerExpiresAt = "X-Embrr-Expires-At"
 
-	// DefaultMaxResponse bounds a download when the server's limit is not known. It is far above
-	// any server's default, and only keeps a broken or hostile server from filling memory.
-	DefaultMaxResponse = 1 << 30
+	// DefaultMaxResponse bounds a download when the caller sets no limit. It is far above a server's
+	// default limit, and keeps a broken or hostile server, which a link can name, from filling memory.
+	DefaultMaxResponse = 256 << 20
 
 	// maxErrorBody bounds how much of an error response is read.
 	maxErrorBody = 64 << 10
+
+	// maxErrorMessage bounds the error text kept from a server, in bytes.
+	maxErrorMessage = 200
 )
 
-// ErrNotFound is a secret that is gone, expired or asked for with the wrong token. The server
-// answers all three the same.
-var ErrNotFound = errors.New("secret not found")
+var (
+	// ErrNotFound is a secret that is gone, expired or asked for with the wrong token. The server
+	// answers all three the same.
+	ErrNotFound = errors.New("secret not found")
+	// ErrTooLarge is a secret larger than the limit Take was given.
+	ErrTooLarge = errors.New("secret is larger than the limit")
+)
 
 // APIError is an error answer of the server.
 type APIError struct {
@@ -180,24 +189,20 @@ func (c *Client) Take(ctx context.Context, id string, token secret.Token, maxSiz
 	}
 
 	if resp.ContentLength > maxSize {
-		return nil, time.Time{}, errors.Errorf("the secret is larger than %d bytes", maxSize)
+		return nil, time.Time{}, ErrTooLarge
 	}
 
-	var buf bytes.Buffer
-	if resp.ContentLength > 0 {
-		buf.Grow(int(resp.ContentLength))
-	}
-
-	n, err := buf.ReadFrom(io.LimitReader(resp.Body, maxSize+1))
+	// Memory grows with the bytes that arrive, not with the Content-Length the server announces.
+	blob, err := io.ReadAll(io.LimitReader(resp.Body, maxSize+1))
 	if err != nil {
 		return nil, time.Time{}, errors.Wrap(err, "could not read the secret")
 	}
 
-	if n > maxSize {
-		return nil, time.Time{}, errors.Errorf("the secret is larger than %d bytes", maxSize)
+	if int64(len(blob)) > maxSize {
+		return nil, time.Time{}, ErrTooLarge
 	}
 
-	return buf.Bytes(), parseExpiresAt(resp), nil
+	return blob, parseExpiresAt(resp), nil
 }
 
 func (c *Client) withToken(h http.Header, token secret.Token) http.Header {
@@ -257,11 +262,40 @@ func checkStatus(resp *http.Response, want int) error {
 	}
 
 	if resp.Request.Method != http.MethodHead &&
-		json.UnmarshalRead(io.LimitReader(resp.Body, maxErrorBody), &body) == nil && body.Error != "" {
-		message = body.Error
+		json.UnmarshalRead(io.LimitReader(resp.Body, maxErrorBody), &body) == nil {
+		if clean := cleanMessage(body.Error); clean != "" {
+			message = clean
+		}
 	}
 
 	return &APIError{Status: resp.StatusCode, Message: message}
+}
+
+// cleanMessage makes the error text of a server safe to print. The server is whatever a link names,
+// so whoever wrote the link picks this text, and a terminal acts on the escape sequences in it.
+// Control characters, bidi controls and runs of whitespace become one space, and the text is cut
+// to maxErrorMessage bytes.
+func cleanMessage(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) {
+			return ' '
+		}
+
+		return r
+	}, strings.ToValidUTF8(s, "\uFFFD"))
+
+	s = strings.Join(strings.Fields(s), " ")
+
+	if len(s) <= maxErrorMessage {
+		return s
+	}
+
+	n := maxErrorMessage
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+
+	return s[:n] + "..."
 }
 
 // checkSecretStatus is checkStatus for the secret routes, where a 404 is a normal answer.

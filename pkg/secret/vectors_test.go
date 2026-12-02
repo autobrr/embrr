@@ -185,6 +185,11 @@ func buildVectors(t *testing.T) vectors {
 		{"", "text/plain; charset=utf-8"},
 		{"", "application/x-unknown"},
 		{"résumé.pdf", "application/pdf"},
+		{"a\u0080b\u009b2J\u009fc.txt", "text/plain"},
+		{"invoice\u202efdp.sh", "application/pdf"},
+		{"\u2066x\u2069\u061c\u200e\u200fy\u202a\u202b\u202c\u202d.txt", "text/plain"},
+		{"\u0085name\u00a0.txt", "text/plain"},
+		{"\u00a0keep\u00ad\u200d.txt", "text/plain"},
 	} {
 		v.Names = append(v.Names, vectorName{Name: n.name, MIME: n.mime, Sanitized: SanitizeName(n.name, n.mime)})
 	}

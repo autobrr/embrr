@@ -96,7 +96,7 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		return ExitOK
 	}
 
-	fmt.Fprintf(a.Err, "%s %s\n", a.style(red, "embrr:"), oneLine(err.Error()))
+	fmt.Fprintf(a.Err, "%s %s\n", a.style(red, "embrr:"), errorLine(err))
 
 	var usageErr *usageError
 	if errors.As(err, &usageErr) {
@@ -193,7 +193,16 @@ func maxArgs(n int) cobra.PositionalArgs {
 	}
 }
 
-// oneLine keeps an error to the single line the command promises.
+// errorLine is err as the single line the command promises. An error can carry text from outside:
+// the client cleans what a server says, but a host name from a link or a name in a server's TLS
+// certificate can still hold control characters, so they are escaped here too.
+func errorLine(err error) string {
+	line, _ := escapeControls(oneLine(err.Error()))
+
+	return line
+}
+
+// oneLine keeps an error to one line.
 func oneLine(s string) string {
 	return strings.Join(strings.Fields(strings.ReplaceAll(s, "\n", " ")), " ")
 }
