@@ -22,6 +22,14 @@ baseUrl = "/"
 # proxy when clients on those networks can reach embrr directly. [] trusts
 # no proxy.
 trustedProxies = ["127.0.0.0/8", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"]
+# On a stop signal readiness fails at once. embrr goes on serving for
+# shutdownDelay, so a load balancer has time to notice, then gives requests in
+# flight shutdownTimeout to finish and cuts off the rest. A download cut off
+# is a lost secret: the server deletes a secret when it starts sending it.
+# Behind a load balancer, set shutdownDelay to a few of its health check
+# intervals.
+shutdownDelay = "0s"
+shutdownTimeout = "30s"
 
 [logs]
 # trace, debug, info, warn or error. info logs one line per request: request

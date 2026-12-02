@@ -17,10 +17,6 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// shutdownTimeout bounds how long requests in flight may finish after a stop signal. An upload of
-// the largest secret on a slow link can take longer and is cut off.
-const shutdownTimeout = 15 * time.Second
-
 type App struct {
 	log      zerolog.Logger
 	cfg      *config.Config
@@ -88,7 +84,18 @@ func (app *App) Run(ctx context.Context) error {
 
 	app.log.Info().Msg("shutting down")
 
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	srv.FailReadiness()
+
+	// The server keeps serving while a load balancer sees readiness fail. A second stop signal ends
+	// the process, wait or not.
+	if delay := app.cfg.Http.ShutdownDelay; delay > 0 {
+		app.log.Info().Dur("delay", delay).Msg("failing readiness before shutdown")
+		time.Sleep(delay)
+	}
+
+	// An upload or a download that takes longer than this is cut off. A cut download is a lost
+	// secret, since the store deletes a secret before the server sends it.
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), app.cfg.Http.ShutdownTimeout)
 	defer cancel()
 
 	if err := srv.Shutdown(shutdownCtx); err != nil {

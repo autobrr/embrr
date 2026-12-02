@@ -458,6 +458,31 @@ func TestHealthHandler(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
 }
 
+func TestServer_FailReadiness(t *testing.T) {
+	mem := memory.New(zerolog.Nop(), 1<<20)
+	t.Cleanup(func() { _ = mem.Close() })
+
+	s, err := newServer(zerolog.Nop(), testConfig(t, "/"), mem, fstest.MapFS{})
+	require.NoError(t, err)
+
+	ts := &testServer{handler: s.Handler(), base: "/"}
+
+	w := ts.do(t, http.MethodGet, "api/healthz/readiness", "", nil)
+	assert.Equal(t, http.StatusOK, w.Code)
+
+	s.FailReadiness()
+
+	w = ts.do(t, http.MethodGet, "api/healthz/readiness", "", nil)
+	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
+	assert.Equal(t, "shutting down", w.Body.String())
+
+	w = ts.do(t, http.MethodGet, "api/healthz/liveness", "", nil)
+	assert.Equal(t, http.StatusOK, w.Code, "the process is alive while it drains")
+
+	w = ts.do(t, http.MethodGet, "api/v1/config", "", nil)
+	assert.Equal(t, http.StatusOK, w.Code, "requests are still served")
+}
+
 func TestServer_BaseURL(t *testing.T) {
 	ts := newTestServer(t, testConfig(t, "/embrr/"), nil, nil)
 

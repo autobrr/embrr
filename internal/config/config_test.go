@@ -39,6 +39,8 @@ func TestNew_File(t *testing.T) {
 host = "0.0.0.0"
 port = 8080
 baseUrl = "embrr"
+shutdownDelay = "5s"
+shutdownTimeout = "2m"
 
 [logs]
 level = "debug"
@@ -65,10 +67,12 @@ maxTTL = "48h"
 
 	assert.Equal(t, &Config{
 		Http: Http{
-			Host:           "0.0.0.0",
-			Port:           8080,
-			BaseURL:        "/embrr/",
-			TrustedProxies: DefaultConfig().Http.TrustedProxies,
+			Host:            "0.0.0.0",
+			Port:            8080,
+			BaseURL:         "/embrr/",
+			TrustedProxies:  DefaultConfig().Http.TrustedProxies,
+			ShutdownDelay:   5 * time.Second,
+			ShutdownTimeout: 2 * time.Minute,
 		},
 		Logs: Logs{Level: "debug", Path: filepath.Join(filepath.Dir(path), "logs"), MaxSize: 50, MaxBackups: 3},
 		Storage: Storage{
@@ -108,6 +112,8 @@ func TestNew_Env(t *testing.T) {
 	t.Setenv("EMBRR__LIMITS_DEFAULT_TTL", "30m")
 	t.Setenv("EMBRR__STORAGE_MEMORY_MAX_SIZE", "2048")
 	t.Setenv("EMBRR__HTTP_TRUSTED_PROXIES", "10.0.0.1, 192.168.0.0/16")
+	t.Setenv("EMBRR__HTTP_SHUTDOWN_DELAY", "10s")
+	t.Setenv("EMBRR__HTTP_SHUTDOWN_TIMEOUT", "1m")
 
 	cfg, err := New(path)
 	require.NoError(t, err)
@@ -120,6 +126,8 @@ func TestNew_Env(t *testing.T) {
 	assert.Equal(t, 30*time.Minute, cfg.Limits.DefaultTTL)
 	assert.EqualValues(t, 2048, cfg.Storage.Memory.MaxSize)
 	assert.Equal(t, []string{"10.0.0.1", " 192.168.0.0/16"}, cfg.Http.TrustedProxies, "a list replaces the default")
+	assert.Equal(t, 10*time.Second, cfg.Http.ShutdownDelay)
+	assert.Equal(t, time.Minute, cfg.Http.ShutdownTimeout)
 }
 
 func TestNew_Invalid(t *testing.T) {
@@ -141,6 +149,10 @@ func TestNew_Invalid(t *testing.T) {
 		{name: "bad_port", content: "[http]\nport = 0\n"},
 		{name: "bad_trusted_proxy", content: "[http]\ntrustedProxies = [\"proxy.local\"]\n"},
 		{name: "trust_everyone", content: "[http]\ntrustedProxies = [\"0.0.0.0/0\"]\n"},
+		{name: "negative_shutdown_delay", content: "[http]\nshutdownDelay = \"-1s\"\n"},
+		{name: "short_shutdown_timeout", content: "[http]\nshutdownTimeout = \"500ms\"\n"},
+		{name: "zero_shutdown_timeout", content: "[http]\nshutdownTimeout = \"0s\"\n"},
+		{name: "bad_shutdown_timeout", content: "[http]\nshutdownTimeout = \"soon\"\n"},
 		{name: "bad_toml", content: "[http\n"},
 	}
 	for _, tt := range tests {

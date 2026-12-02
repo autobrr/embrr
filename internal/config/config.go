@@ -32,7 +32,9 @@ var envVars = map[string][]string{
 	"http.port":    {"HTTP_PORT"},
 	"http.baseUrl": {"HTTP_BASE_URL"},
 
-	"http.trustedProxies": {"HTTP_TRUSTED_PROXIES"},
+	"http.trustedProxies":  {"HTTP_TRUSTED_PROXIES"},
+	"http.shutdownDelay":   {"HTTP_SHUTDOWN_DELAY"},
+	"http.shutdownTimeout": {"HTTP_SHUTDOWN_TIMEOUT"},
 
 	"logs.level":      {"LOGS_LEVEL"},
 	"logs.path":       {"LOGS_PATH"},
@@ -65,6 +67,11 @@ type Http struct {
 	// TrustedProxies lists the addresses and CIDR ranges of the reverse proxies whose
 	// X-Forwarded-For and X-Forwarded-Proto are believed. Headers from any other peer are ignored.
 	TrustedProxies []string `koanf:"trustedProxies"`
+	// ShutdownDelay is how long readiness fails after a stop signal before the server stops taking
+	// requests, so a load balancer has time to notice and send no more.
+	ShutdownDelay time.Duration `koanf:"shutdownDelay"`
+	// ShutdownTimeout is how long requests in flight get to finish after that. The rest are cut off.
+	ShutdownTimeout time.Duration `koanf:"shutdownTimeout"`
 }
 
 // ParseTrustedProxies parses TrustedProxies. A bare address is a single host. A range with host bits
@@ -196,7 +203,9 @@ func DefaultConfig() *Config {
 			BaseURL: "/",
 			// Loopback and the private ranges, where a reverse proxy in front of embrr sits in most
 			// setups: on the same host, in a Docker network or on the LAN.
-			TrustedProxies: []string{"127.0.0.0/8", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"},
+			TrustedProxies:  []string{"127.0.0.0/8", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"},
+			ShutdownDelay:   0,
+			ShutdownTimeout: 30 * time.Second,
 		},
 		Logs: Logs{
 			Level:      "INFO",
@@ -255,6 +264,14 @@ func (c *Config) validate() error {
 
 	if _, err := c.Http.ParseTrustedProxies(); err != nil {
 		return err
+	}
+
+	if c.Http.ShutdownDelay < 0 {
+		return errors.New("http.shutdownDelay must not be negative")
+	}
+
+	if c.Http.ShutdownTimeout < time.Second {
+		return errors.New("http.shutdownTimeout must be at least 1s")
 	}
 
 	if c.Limits.MaxSecretSize <= 0 {

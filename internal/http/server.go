@@ -112,8 +112,18 @@ func (s *Server) Serve() error {
 	return nil
 }
 
-// Shutdown waits for requests in flight until ctx ends, then closes the connections still open.
+// FailReadiness makes readiness answer 503 from now on, so a load balancer stops sending requests.
+// The server goes on serving the requests that still come in.
+func (s *Server) FailReadiness() {
+	s.healthHandler.stopping.Store(true)
+}
+
+// Shutdown fails readiness, waits for requests in flight until ctx ends, then closes the
+// connections still open. A download cut off here is a lost secret, since the store has already
+// deleted it.
 func (s *Server) Shutdown(ctx context.Context) error {
+	s.FailReadiness()
+
 	if err := s.httpServer.Shutdown(ctx); err != nil {
 		_ = s.httpServer.Close()
 
