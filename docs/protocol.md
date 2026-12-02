@@ -86,7 +86,7 @@ Stores a secret. The body is the blob as `application/octet-stream`, with `X-Emb
 - `201` `{"id": "Kx7mP2nQa81Z", "expiresAt": "2026-01-02T15:04:05Z"}`
 - `400` missing or malformed token, empty body, a body that is not a version 1 blob (see above), a `ttl` that is not an integer or is outside `min`..`max`
 - `413` body larger than `maxSecretSize`
-- `507` the store is full (in-memory store only)
+- `507` the store is full: the in-memory store is at `storage.memory.maxSize`, or Redis is at its `maxmemory`
 
 ### `HEAD /secrets/{id}`
 
