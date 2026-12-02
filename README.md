@@ -45,6 +45,7 @@ Settings come from the defaults, then the config file, then env vars. An env var
 | `http.host` | `EMBRR__HTTP_HOST` | `127.0.0.1` | Address to listen on. |
 | `http.port` | `EMBRR__HTTP_PORT` | `7478` | Port to listen on. |
 | `http.baseUrl` | `EMBRR__HTTP_BASE_URL` | `/` | Path embrr is served under, like `/embrr`. |
+| `http.trustedProxies` | `EMBRR__HTTP_TRUSTED_PROXIES` | loopback and private ranges | Addresses and CIDR ranges of the reverse proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` embrr believes. Comma-separated in the env var. See [Reverse proxy](#reverse-proxy). |
 | `logs.level` | `EMBRR__LOGS_LEVEL` | `info` | `trace`, `debug`, `info`, `warn` or `error`. `debug` logs each request. |
 | `logs.path` | `EMBRR__LOGS_PATH` | empty | Directory for `embrr.log`. Empty logs to stderr only. |
 | `logs.maxSize` | `EMBRR__LOGS_MAX_SIZE` | `50` | Size in MB at which the log file rotates. |
@@ -73,6 +74,7 @@ embrr speaks plain HTTP. Put a reverse proxy with TLS in front of it. Browsers o
 
 - To serve embrr under a path, like `https://example.com/embrr/`, set `http.baseUrl` to `/embrr` and forward the path unchanged, without stripping the prefix. The web UI and the API both live below the base URL, and share links include it.
 - Let request bodies of `limits.maxSecretSize` through. nginx needs `client_max_body_size` raised from its 1 MB default, and a timeout long enough for a large upload on a slow link.
+- embrr believes `X-Forwarded-For` and `X-Forwarded-Proto` only from the peers in `http.trustedProxies`, and ignores them from everyone else. It walks `X-Forwarded-For` from the right past the trusted addresses, so entries a client adds on its own are skipped. The default trusts `127.0.0.0/8`, `::1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` and `fc00::/7`, which covers a proxy on the same host, in a Docker network or on the LAN. If clients on those networks can reach embrr without going through the proxy, they can set their own address: narrow the list to the proxy's address. The same goes for a published Docker port that untrusted clients reach directly, since Docker can show them as its bridge gateway.
 - Do not log the `X-Embrr-Token` header. It is not the key, but it is what lets someone burn a secret.
 - Health checks are at `<base URL>/api/healthz/liveness` and `<base URL>/api/healthz/readiness`. Readiness fails when the store does not respond.
 

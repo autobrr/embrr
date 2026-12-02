@@ -16,6 +16,12 @@ port = 7478
 # Path embrr is served under behind a reverse proxy, like "/embrr". Share links
 # and the API live below it.
 baseUrl = "/"
+# Addresses and CIDR ranges of the reverse proxies whose X-Forwarded-For and
+# X-Forwarded-Proto embrr believes, to find the client's address and whether it
+# used HTTPS. The default is loopback and the private ranges. Narrow it to your
+# proxy when clients on those networks can reach embrr directly. [] trusts
+# no proxy.
+trustedProxies = ["127.0.0.0/8", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"]
 
 [logs]
 # trace, debug, info, warn or error. debug logs every request: method, path,

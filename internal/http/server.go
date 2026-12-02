@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -35,6 +36,8 @@ type Server struct {
 	httpServer *http.Server
 	listener   net.Listener
 
+	trustedProxies []netip.Prefix
+
 	healthHandler *healthHandler
 	secretHandler *secretHandler
 	webHandler    *webHandler
@@ -48,18 +51,24 @@ func NewServer(log zerolog.Logger, cfg *config.Config, store serverStore) (*Serv
 func newServer(log zerolog.Logger, cfg *config.Config, store serverStore, build fs.FS) (*Server, error) {
 	clientCfg := newClientConfig(cfg)
 
+	trustedProxies, err := cfg.Http.ParseTrustedProxies()
+	if err != nil {
+		return nil, err
+	}
+
 	webHandler, err := newWebHandler(log, cfg.Http.BaseURL, build, clientCfg)
 	if err != nil {
 		return nil, err
 	}
 
 	s := &Server{
-		log:           log.With().Str("module", "http").Logger(),
-		cfg:           cfg,
-		healthHandler: newHealthHandler(store),
-		secretHandler: newSecretHandler(log, cfg, store),
-		webHandler:    webHandler,
-		clientConfig:  clientCfg,
+		log:            log.With().Str("module", "http").Logger(),
+		cfg:            cfg,
+		trustedProxies: trustedProxies,
+		healthHandler:  newHealthHandler(store),
+		secretHandler:  newSecretHandler(log, cfg, store),
+		webHandler:     webHandler,
+		clientConfig:   clientCfg,
 	}
 
 	s.httpServer = &http.Server{
@@ -115,6 +124,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
 
+	r.Use(resolveClient(s.trustedProxies))
 	r.Use(recoverer(s.log))
 	r.Use(requestLogger(s.log))
 	r.Use(securityHeaders)
