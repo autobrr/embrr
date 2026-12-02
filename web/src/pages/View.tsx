@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 
 import { APIClient, APIError } from "@api/client";
+import { BurnThrough } from "@components/burn";
 import { BurnMark } from "@components/logo";
 import { CopyButton, Notice, Spinner, StatePanel } from "@components/ui";
 import {
@@ -38,7 +39,8 @@ type ViewState =
   | { kind: "invalid" }
   | { kind: "waiting"; expiresAt?: Date }
   | { kind: "revealing"; expiresAt?: Date }
-  | { kind: "revealed"; envelope: Envelope }
+  // expiresAt is kept for the screen that burns away over the secret.
+  | { kind: "revealed"; envelope: Envelope; expiresAt?: Date }
   | { kind: "gone" }
   | { kind: "unreachable"; during: "check" | "reveal" }
   | { kind: "unreadable" };
@@ -70,6 +72,7 @@ const forgetKey = () => {
 };
 
 export function ViewSecret() {
+  const { t } = useTranslation("view");
   const { id } = route.useParams();
   const [link] = useState(() => readLink(id));
   const [state, setState] = useState<ViewState>(link ? { kind: "checking" } : { kind: "invalid" });
@@ -139,7 +142,7 @@ export function ViewSecret() {
     try {
       const envelope = decodeEnvelope(await open(link.key, blob));
       forgetKey();
-      setState({ kind: "revealed", envelope });
+      setState({ kind: "revealed", envelope, expiresAt: state.expiresAt });
     } catch {
       setState({ kind: "unreadable" });
     }
@@ -153,23 +156,38 @@ export function ViewSecret() {
   return (
     <div ref={container} className="mx-auto max-w-2xl">
       {state.kind === "revealed"
-        ? <Revealed envelope={state.envelope}/>
-        : (
-          <div className={classNames(CARD, "px-5 py-8 sm:px-10 sm:py-12")}>
-            <StateView state={state} onReveal={reveal} onRetry={retry}/>
-          </div>
-        )}
+        ? (
+          <>
+            {/* The server burned its copy, and the screen that offered it burns with it. */}
+            <BurnThrough paper={<StateCard state={{ kind: "revealing", expiresAt: state.expiresAt }}/>}>
+              <Revealed envelope={state.envelope}/>
+            </BurnThrough>
+            <div className="mt-6 flex justify-center">
+              <Link to="/" className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-ink-2 transition hover:bg-surface-2 hover:text-ink cursor-pointer">
+                <Plus className="size-4" aria-hidden="true"/>
+                {t("actions.newSecret")}
+              </Link>
+            </div>
+          </>
+        )
+        : <StateCard state={state} onReveal={reveal} onRetry={retry}/>}
     </div>
   );
 }
 
-interface StateViewProps {
+interface StateCardProps {
   state: Exclude<ViewState, { kind: "revealed" }>;
-  onReveal: () => void;
-  onRetry: () => void;
+  onReveal?: () => void;
+  onRetry?: () => void;
 }
 
-function StateView({ state, onReveal, onRetry }: StateViewProps) {
+const StateCard = (props: StateCardProps) => (
+  <div className={classNames(CARD, "px-5 py-8 sm:px-10 sm:py-12")}>
+    <StateView {...props}/>
+  </div>
+);
+
+function StateView({ state, onReveal, onRetry }: StateCardProps) {
   const { t, i18n } = useTranslation("view");
   const lang = i18n.language;
 
@@ -196,7 +214,7 @@ function StateView({ state, onReveal, onRetry }: StateViewProps) {
           icon={<LockKeyhole className="size-6" aria-hidden="true"/>}
           title={t("waiting.title")}
           actions={(
-            <button type="button" onClick={onReveal} disabled={state.kind === "revealing"} className={classNames(BUTTON_PRIMARY, "w-full px-8 sm:w-auto")}>
+            <button type="button" onClick={onReveal} disabled={state.kind === "revealing"} data-burn-from className={classNames(BUTTON_PRIMARY, "w-full px-8 sm:w-auto")}>
               {state.kind === "revealing" ? <Spinner/> : <Eye className="size-4" aria-hidden="true"/>}
               {state.kind === "revealing" ? t("waiting.revealing") : t("waiting.reveal")}
             </button>
@@ -263,42 +281,33 @@ function Revealed({ envelope }: RevealedProps) {
   const { t } = useTranslation("view");
 
   return (
-    <>
-      <div className={classNames(CARD, "p-5 sm:p-8")}>
-        <div className="flex items-start gap-4">
-          <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-surface-2">
-            <BurnMark burning className="size-7 overflow-visible"/>
-          </div>
-          <div className="min-w-0">
-            <h1 tabIndex={-1} className="text-2xl font-semibold tracking-tight text-ink focus:outline-none">{t("revealed.title")}</h1>
-            <p className="mt-1.5 text-pretty text-[15px] leading-relaxed text-ink-2">{t("revealed.burned")}</p>
-          </div>
+    <div className={classNames(CARD, "p-5 sm:p-8")}>
+      <div className="flex items-start gap-4">
+        <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-surface-2">
+          <BurnMark burning className="size-7 overflow-visible"/>
         </div>
-
-        {envelope.text !== "" && (
-          <section className="mt-7" aria-labelledby="secret-text-label">
-            <div className="mb-2 flex items-center justify-between gap-3">
-              <h2 id="secret-text-label" className="text-sm font-medium text-ink">{t("revealed.text")}</h2>
-              <CopyButton text={envelope.text} className="px-3 py-1.5"/>
-            </div>
-            <pre dir="auto" className="max-h-[28rem] overflow-auto rounded-xl border border-line bg-surface-2 px-4 py-3 font-mono text-sm leading-relaxed whitespace-pre-wrap break-words text-ink">{envelope.text}</pre>
-          </section>
-        )}
-
-        {envelope.file && <FileCard file={envelope.file}/>}
-
-        <Notice className="mt-6" icon={<CircleAlert className="size-4" aria-hidden="true"/>}>
-          {t("revealed.keep")}
-        </Notice>
+        <div className="min-w-0">
+          <h1 tabIndex={-1} className="text-2xl font-semibold tracking-tight text-ink focus:outline-none">{t("revealed.title")}</h1>
+          <p className="mt-1.5 text-pretty text-[15px] leading-relaxed text-ink-2">{t("revealed.burned")}</p>
+        </div>
       </div>
 
-      <div className="mt-6 flex justify-center">
-        <Link to="/" className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-ink-2 transition hover:bg-surface-2 hover:text-ink cursor-pointer">
-          <Plus className="size-4" aria-hidden="true"/>
-          {t("actions.newSecret")}
-        </Link>
-      </div>
-    </>
+      {envelope.text !== "" && (
+        <section className="mt-7" aria-labelledby="secret-text-label">
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <h2 id="secret-text-label" className="text-sm font-medium text-ink">{t("revealed.text")}</h2>
+            <CopyButton text={envelope.text} className="px-3 py-1.5"/>
+          </div>
+          <pre dir="auto" className="max-h-[28rem] overflow-auto rounded-xl border border-line bg-surface-2 px-4 py-3 font-mono text-sm leading-relaxed whitespace-pre-wrap break-words text-ink">{envelope.text}</pre>
+        </section>
+      )}
+
+      {envelope.file && <FileCard file={envelope.file}/>}
+
+      <Notice className="mt-6" icon={<CircleAlert className="size-4" aria-hidden="true"/>}>
+        {t("revealed.keep")}
+      </Notice>
+    </div>
   );
 }
 
