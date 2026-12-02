@@ -46,7 +46,7 @@ Settings come from the defaults, then the config file, then env vars. An env var
 | `http.port` | `EMBRR__HTTP_PORT` | `7478` | Port to listen on. |
 | `http.baseUrl` | `EMBRR__HTTP_BASE_URL` | `/` | Path embrr is served under, like `/embrr`. |
 | `http.trustedProxies` | `EMBRR__HTTP_TRUSTED_PROXIES` | loopback and private ranges | Addresses and CIDR ranges of the reverse proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` embrr believes. Comma-separated in the env var. See [Reverse proxy](#reverse-proxy). |
-| `logs.level` | `EMBRR__LOGS_LEVEL` | `info` | `trace`, `debug`, `info`, `warn` or `error`. `debug` logs each request. |
+| `logs.level` | `EMBRR__LOGS_LEVEL` | `info` | `trace`, `debug`, `info`, `warn` or `error`. `info` logs each request, `debug` adds health checks. See [What embrr logs](#what-embrr-logs). |
 | `logs.path` | `EMBRR__LOGS_PATH` | empty | Directory for `embrr.log`. Empty logs to stderr only. |
 | `logs.maxSize` | `EMBRR__LOGS_MAX_SIZE` | `50` | Size in MB at which the log file rotates. |
 | `logs.maxBackups` | `EMBRR__LOGS_MAX_BACKUPS` | `3` | Rotated log files to keep. |
@@ -68,13 +68,19 @@ Sizes take a plain number of bytes or a unit: `20MB`, `26MiB`, `1GiB`. Durations
 
 Either way the server holds only the encrypted blob and the SHA-256 of the access token. Reading a secret and deleting it happen in one atomic step.
 
+## What embrr logs
+
+At `info` embrr logs one line per request once it is done: a request id, the method, the route pattern, the status, the bytes read and written, the duration and the client address. The route pattern is the route the request matched, like `/api/v1/secrets/{secretID}`, and never the path itself, which holds the secret's id. The query, the headers and the body are never logged, so neither the access token nor the blob reaches the log. Health checks log at `debug`, and `warn` logs no requests at all.
+
+Each response carries its request id in `X-Request-Id`. embrr takes the id from a request only when it comes from a trusted proxy and is at most 64 letters, digits, `.`, `_` or `-`, so a proxy that sets the header shares its ids with embrr's log. Otherwise embrr makes a new one.
+
 ## Reverse proxy
 
 embrr speaks plain HTTP. Put a reverse proxy with TLS in front of it. Browsers only give the page the Web Crypto API it encrypts with on HTTPS or on `localhost`.
 
 - To serve embrr under a path, like `https://example.com/embrr/`, set `http.baseUrl` to `/embrr` and forward the path unchanged, without stripping the prefix. The web UI and the API both live below the base URL, and share links include it.
 - Let request bodies of `limits.maxSecretSize` through. nginx needs `client_max_body_size` raised from its 1 MB default, and a timeout long enough for a large upload on a slow link.
-- embrr believes `X-Forwarded-For` and `X-Forwarded-Proto` only from the peers in `http.trustedProxies`, and ignores them from everyone else. It walks `X-Forwarded-For` from the right past the trusted addresses, so entries a client adds on its own are skipped. The default trusts `127.0.0.0/8`, `::1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` and `fc00::/7`, which covers a proxy on the same host, in a Docker network or on the LAN. If clients on those networks can reach embrr without going through the proxy, they can set their own address: narrow the list to the proxy's address. The same goes for a published Docker port that untrusted clients reach directly, since Docker can show them as its bridge gateway.
+- embrr believes `X-Forwarded-For` and `X-Forwarded-Proto` only from the peers in `http.trustedProxies`, and ignores them from everyone else. It walks `X-Forwarded-For` from the right past the trusted addresses, so entries a client adds on its own are skipped. The client address is what the access log shows. The default trusts `127.0.0.0/8`, `::1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` and `fc00::/7`, which covers a proxy on the same host, in a Docker network or on the LAN. If clients on those networks can reach embrr without going through the proxy, they can set their own address: narrow the list to the proxy's address. The same goes for a published Docker port that untrusted clients reach directly, since Docker can show them as its bridge gateway.
 - Do not log the `X-Embrr-Token` header. It is not the key, but it is what lets someone burn a secret.
 - Health checks are at `<base URL>/api/healthz/liveness` and `<base URL>/api/healthz/readiness`. Readiness fails when the store does not respond.
 

@@ -24,8 +24,9 @@ baseUrl = "/"
 trustedProxies = ["127.0.0.0/8", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"]
 
 [logs]
-# trace, debug, info, warn or error. debug logs every request: method, path,
-# status and duration, never a body or a token.
+# trace, debug, info, warn or error. info logs one line per request: request
+# id, method, route pattern, status, bytes, duration and client address, never
+# the path, the query, a header or a body. debug adds health checks.
 level = "info"
 # Directory for embrr.log. Empty logs to stderr only. A relative path is
 # relative to the config file.

@@ -4,9 +4,7 @@ import (
 	"encoding/json/v2"
 	"net/http"
 	"runtime/debug"
-	"time"
 
-	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/rs/zerolog"
 )
 
@@ -53,26 +51,6 @@ func apiHeaders(next http.Handler) http.Handler {
 
 		next.ServeHTTP(w, r)
 	})
-}
-
-// requestLogger logs each request at debug level. It logs the method, path, status and duration
-// and nothing else: no query, no headers, no body, since the token travels in a header.
-func requestLogger(log zerolog.Logger) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ww := chimw.NewWrapResponseWriter(w, r.ProtoMajor)
-			start := time.Now()
-
-			next.ServeHTTP(ww, r)
-
-			log.Debug().
-				Str("method", r.Method).
-				Str("path", r.URL.Path).
-				Int("status", ww.Status()).
-				Dur("duration", time.Since(start)).
-				Msg("http request")
-		})
-	}
 }
 
 func recoverer(log zerolog.Logger) func(http.Handler) http.Handler {
