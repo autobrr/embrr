@@ -265,47 +265,61 @@ func (a *App) deliver(opts *viewOptions, envelope secret.Envelope) error {
 		}
 	}
 
+	var err error
+
 	switch {
 	case opts.asJSON:
-		if err := a.printJSON(result); err != nil && firstErr == nil {
-			firstErr = err
-		}
+		// Text that is not valid UTF-8 does not encode, and is saved below like any failed write.
+		err = a.printJSON(result)
 
 	case envelope.Text != "":
-		out, isTTY := a.Out, a.OutTTY
-		if opts.output == stdinMarker && envelope.File != nil {
-			out, isTTY = a.Err, a.ErrTTY
+		err = a.writeText(opts, envelope)
+	}
+
+	if err != nil && envelope.Text != "" {
+		path, rerr := writeRescue(a.TempDir, "text.txt", []byte(envelope.Text))
+		if rerr != nil {
+			return errors.Wrap(err, "could not write the text, and it could not be saved either")
 		}
 
-		text, escaped := envelope.Text, false
-		if isTTY {
-			text, escaped = escapeControls(text)
+		fmt.Fprintf(a.Err, "text saved to %s instead\n", abs(path))
 
-			if !strings.HasSuffix(text, "\n") {
-				text += "\n"
-			}
-		}
+		err = errors.Wrap(err, "could not write the text")
+	}
 
-		_, err := io.WriteString(out, text)
-		if err == nil && escaped {
-			fmt.Fprintln(a.Err, escapedNotice)
-		}
-
-		if err != nil {
-			path, rerr := writeRescue(a.TempDir, "text.txt", []byte(envelope.Text))
-			if rerr != nil {
-				return errors.Wrap(err, "could not write the text, and it could not be saved either")
-			}
-
-			fmt.Fprintf(a.Err, "text saved to %s instead\n", abs(path))
-
-			if firstErr == nil {
-				firstErr = errors.Wrap(err, "could not write the text")
-			}
-		}
+	if firstErr == nil {
+		firstErr = err
 	}
 
 	return firstErr
+}
+
+// writeText prints the text on stdout, or on stderr when the file took stdout. On a terminal the
+// control characters in it are escaped and a newline ends it.
+func (a *App) writeText(opts *viewOptions, envelope secret.Envelope) error {
+	out, isTTY := a.Out, a.OutTTY
+	if opts.output == stdinMarker && envelope.File != nil {
+		out, isTTY = a.Err, a.ErrTTY
+	}
+
+	text, escaped := envelope.Text, false
+	if isTTY {
+		text, escaped = escapeControls(text)
+
+		if !strings.HasSuffix(text, "\n") {
+			text += "\n"
+		}
+	}
+
+	if _, err := io.WriteString(out, text); err != nil {
+		return err
+	}
+
+	if escaped {
+		fmt.Fprintln(a.Err, escapedNotice)
+	}
+
+	return nil
 }
 
 // deliverFile returns the path the file ended up at, empty when it went to stdout. A non-nil error

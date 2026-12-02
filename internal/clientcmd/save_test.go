@@ -276,6 +276,35 @@ func TestView_TextWriteFailureFallsBack(t *testing.T) {
 	assert.Equal(t, "lost?", string(data))
 }
 
+func TestView_JSONWithInvalidUTF8KeepsTheText(t *testing.T) {
+	ts := startServer(t, "/")
+	h := newHarness(t)
+
+	// Envelope.Encode refuses text that is not UTF-8, so seal one by hand as another client could.
+	key := secret.NewKey()
+
+	blob, err := secret.Seal(key, []byte("\x00a\xffb"))
+	require.NoError(t, err)
+
+	created, err := client.New(ts.URL, "test").Create(t.Context(), key.AccessToken(), blob, 0)
+	require.NoError(t, err)
+
+	link, err := secret.NewLink(ts.URL, created.ID, key, "")
+	require.NoError(t, err)
+
+	res := h.run("", "view", "--json", link.String())
+	assert.Equal(t, ExitError, res.code)
+	assert.Contains(t, res.err, "text saved to "+h.tempDir)
+
+	entries, err := os.ReadDir(h.tempDir)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+
+	data, err := os.ReadFile(filepath.Join(h.tempDir, entries[0].Name()))
+	require.NoError(t, err)
+	assert.Equal(t, "a\xffb", string(data))
+}
+
 type failingWriter struct{}
 
 func (failingWriter) Write([]byte) (int, error) { return 0, os.ErrClosed }
