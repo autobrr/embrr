@@ -103,12 +103,14 @@ The server URL is the origin plus the base path, if the server has one. `view` n
 ### Create
 
 ```sh
-embrr create --text 's3cr3t'
-printf 's3cr3t' | embrr create --ttl 1h
+embrr create --ttl 1h < token.txt
+pass show db/prod | embrr create
 embrr create --file id_ed25519 --ttl 3d
-embrr create --text 'passphrase in the vault' --file id_ed25519
-embrr create --text 's3cr3t' --lang pt-BR
+embrr create --text - --file id_ed25519 < passphrase.txt
+embrr create --text 'the passphrase is in the vault' --file id_ed25519 --lang pt-BR
 ```
+
+A secret given as `--text` shows in `ps` to every user of the machine while `embrr` runs, and stays in your shell history. Pipe it in or redirect a file instead. A link holds the key, so the same goes for `view`.
 
 - Text comes from `--text`, or from stdin when stdin is not a terminal. `--text -` forces stdin. Text is kept byte for byte, so the newline that `echo` adds stays in the secret: use `printf` or `echo -n` to leave it out. With `--file`, stdin is read only for `--text -`.
 - `--file` attaches one file. Its name is the base name, and its type comes from the extension or the content.
@@ -118,14 +120,19 @@ embrr create --text 's3cr3t' --lang pt-BR
 ### View
 
 ```sh
-embrr view 'https://example.com/s/Kx7mP2nQa81Z#...'
 printf '%s' "$url" | embrr view
+pbpaste | embrr view
+embrr view 'https://example.com/s/Kx7mP2nQa81Z#...'
 embrr view --output ~/Downloads/ "$url"
 embrr view --output - "$url" > out.bin
 embrr view --peek "$url"
 ```
 
-The server deletes a secret when it hands it over, so a link opens once. Text goes to stdout. On a terminal, control characters in the text are shown escaped (`\x1b`) so the terminal does not act on them, and a line on stderr says so. Piped or redirected, the text is byte for byte. A file is saved with mode 0600 under its own name in the current directory, or where `--output` says: a directory, an exact path, or `-` for raw bytes on stdout (the text then goes to stderr). A file that already exists is never overwritten: the new one is numbered (`report (1).pdf`), unless `--force` is set. A name the sender picked that starts with a dot is saved with a `_` in front (`.env` becomes `_.env`), because in your home directory `.bash_profile` or `.npmrc` is a file other programs read and run; `view` says so on stderr, and `--output` with an exact path saves the file under the name you give. On Windows, a name that is a device name (`CON`, `NUL.txt`) gets a `_` in front, the characters `<>:"|?*` become `_`, and trailing dots and spaces are dropped. If the file cannot be written where it should go, it is saved in the temp directory and the path is printed, because the secret cannot be fetched again.
+The server deletes a secret when it hands it over, so a link opens once. Text goes to stdout. On a terminal, control characters in the text are shown escaped (`\x1b`) so the terminal does not act on them, and a line on stderr says so. Piped or redirected, the text is byte for byte. A file is saved with mode 0600 under its own name in the current directory, or where `--output` says: a directory, an exact path, or `-` for raw bytes on stdout (the text then goes to stderr). A file that already exists is never overwritten: the new one is numbered (`report (1).pdf`), unless `--force` is set.
+
+A name the sender picked that starts with a dot is saved with a `_` in front (`.env` becomes `_.env`), because in your home directory `.bash_profile` or `.npmrc` is a file other programs read and run; `view` says so on stderr, and `--output` with an exact path saves the file under the name you give. On Windows, a name that is a device name (`CON`, `NUL.txt`) gets a `_` in front, the characters `<>:"|?*` become `_`, and trailing dots and spaces are dropped.
+
+If the file cannot be written where it should go, it is saved in the temp directory and the path is printed, because the secret cannot be fetched again.
 
 `--max-size` is the largest secret `view` downloads, 256 MiB unless set, written like the server's sizes (`64MiB`, `1GiB`). It keeps a link to a hostile server from filling memory. The server deletes a secret when it hands it over, so one over the limit is gone too.
 
@@ -134,8 +141,8 @@ The server deletes a secret when it hands it over, so a link opens once. Text go
 ### Scripts and CI
 
 ```sh
-url=$(embrr create --text "$TOKEN" --ttl 1h --json | jq -r .url)
-embrr view "$url" > token.txt
+url=$(printf '%s' "$TOKEN" | embrr create --ttl 1h --json | jq -r .url)
+printf '%s' "$url" | embrr view > token.txt
 ```
 
 Exit codes: `0` success, `1` runtime or API error (server unreachable, secret not found, already viewed or expired), `2` usage error (bad flag, no server set, malformed link). Errors are one line on stderr. Colour is used only on a terminal and `NO_COLOR` turns it off.

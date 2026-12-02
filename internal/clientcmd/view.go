@@ -19,10 +19,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const viewExample = `  embrr view 'https://example.com/s/Kx7mP2nQa81Z#iZcj...'
+const viewExample = `  printf '%s' "$url" | embrr view
+  embrr view 'https://example.com/s/Kx7mP2nQa81Z#iZcj...'
   embrr view --output ~/Downloads/ "$url"
   embrr view --output - "$url" > out.bin
-  printf '%s' "$url" | embrr view
   embrr view --peek "$url"`
 
 const viewLong = `Fetch a secret, decrypt it and print it. The server deletes the secret when it hands it over,
