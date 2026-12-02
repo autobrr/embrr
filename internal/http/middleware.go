@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"runtime/debug"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/rs/zerolog"
 )
 
@@ -107,7 +108,13 @@ func recoverer(log zerolog.Logger) func(http.Handler) http.Handler {
 					panic(rec)
 				}
 
-				log.Error().Interface("panic", rec).Bytes("stack", debug.Stack()).Str("path", r.URL.Path).Msg("http handler panicked")
+				// The route pattern, as in the access log, since the path of a secret holds its id.
+				log.Error().
+					Interface("panic", rec).
+					Bytes("stack", debug.Stack()).
+					Str("request_id", requestID(r)).
+					Str("route", chi.RouteContext(r.Context()).RoutePattern()).
+					Msg("http handler panicked")
 
 				writeError(w, http.StatusInternalServerError, "internal server error")
 			}()
