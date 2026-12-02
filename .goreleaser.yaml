@@ -15,6 +15,8 @@ before:
     # The binaries embed web/dist, which CI downloads from the web job's artifact. Without it a
     # release would serve the placeholder page.
     - sh -c 'test -f web/dist/index.html || { echo "web/dist holds no web build, run task web:build first" >&2; exit 1; }'
+    # Shell completions of the CLI, for its archives and packages.
+    - sh -c 'rm -rf completions && mkdir completions && for sh in bash zsh fish; do go run ./cmd/embrr completion "$sh" > "completions/embrr.$sh" || exit 1; done'
 
 builds:
   - id: embrr-server
@@ -89,6 +91,7 @@ archives:
     files:
       - LICENSE
       - README.md
+      - completions/*
 
 # Linux packages of the CLI. The server is left out: it runs as a service, which the Docker image
 # covers, and a package for it would need a systemd unit and a user.
@@ -102,6 +105,13 @@ nfpms:
     # One line, because rpm takes the first line as the package summary.
     description: Command line client for embrr, self-hosted one-time secret sharing.
     license: MIT
+    contents:
+      - src: completions/embrr.bash
+        dst: /usr/share/bash-completion/completions/embrr
+      - src: completions/embrr.zsh
+        dst: /usr/share/zsh/site-functions/_embrr
+      - src: completions/embrr.fish
+        dst: /usr/share/fish/vendor_completions.d/embrr.fish
     formats:
       - apk
       - deb

@@ -55,6 +55,8 @@ web/dist/*
 !web/dist/.gitkeep
 bin/
 /dist/
+# Shell completions GoReleaser generates for the CLI
+/completions/
 *.dist
 .run/
 .local/

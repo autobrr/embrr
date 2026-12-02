@@ -140,6 +140,12 @@ sudo apk add --allow-untrusted ./embrr_*_linux_amd64.apk
 sudo pacman -U ./embrr_*_linux_amd64.pkg.tar.zst
 ```
 
+The packages install shell completions for bash, zsh and fish, and the archives carry them in `completions/`. With `go install`, `embrr completion bash|zsh|fish|powershell` prints the script for your shell, for example:
+
+```sh
+embrr completion bash > ~/.local/share/bash-completion/completions/embrr
+```
+
 ### Server
 
 There is no default server. `create` takes it from, in this order:
