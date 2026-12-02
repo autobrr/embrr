@@ -1,0 +1,74 @@
+version: "3"
+
+vars:
+  BINDIR: bin
+  PREFIX: '{{.PREFIX | default "/usr/local"}}'
+  DESTDIR: '{{.DESTDIR | default ""}}'
+  GIT_COMMIT:
+    sh: git rev-parse HEAD 2> /dev/null || true
+  GIT_TAG:
+    sh: git describe --tags --always --dirty 2> /dev/null || echo dev
+  BUILD_DATE:
+    sh: date -u +%Y-%m-%dT%H:%M:%SZ
+  BUILDINFO: github.com/autobrr/embrr/internal/buildinfo
+  LDFLAGS: -X {{.BUILDINFO}}.Version={{.GIT_TAG}} -X {{.BUILDINFO}}.Commit={{.GIT_COMMIT}} -X {{.BUILDINFO}}.Date={{.BUILD_DATE}}
+
+tasks:
+  default:
+    cmds:
+      - task: all
+
+  all:
+    desc: Clean and build
+    cmds:
+      - task: clean
+      - task: build
+
+  deps:
+    desc: Download Go modules
+    cmds:
+      - go mod download
+
+  build:
+    desc: Build every binary into bin/
+    cmds:
+      - task: build:server
+
+  build:server:
+    desc: Build embrr-server into bin/
+    deps: [deps]
+    cmds:
+      - go build -ldflags "{{.LDFLAGS}}" -o {{.BINDIR}}/embrr-server ./cmd/embrr-server
+
+  run:
+    desc: Run the server with config.toml
+    cmds:
+      - go run ./cmd/embrr-server --config config.toml {{.CLI_ARGS}}
+
+  test:
+    desc: Run the Go tests with the race detector
+    cmds:
+      - go test -race ./...
+
+  vectors:
+    desc: Regenerate pkg/secret/testdata/vectors.json
+    cmds:
+      - go test ./pkg/secret -run TestVectors -update
+
+  lint:
+    desc: Check formatting and run go vet
+    cmds:
+      - test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - go vet ./...
+
+  clean:
+    desc: Remove build output
+    cmds:
+      - rm -rf {{.BINDIR}}
+
+  install:
+    desc: Build and install the binaries to $DESTDIR$PREFIX/bin
+    cmds:
+      - task: all
+      - mkdir -p {{.DESTDIR}}{{.PREFIX}}/bin
+      - cp -f {{.BINDIR}}/embrr-server {{.DESTDIR}}{{.PREFIX}}/bin

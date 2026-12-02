@@ -1,0 +1,383 @@
+package config
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/dustin/go-humanize"
+	"github.com/knadh/koanf"
+	"github.com/knadh/koanf/parsers/toml"
+	"github.com/knadh/koanf/providers/confmap"
+	"github.com/knadh/koanf/providers/rawbytes"
+	"github.com/pkg/errors"
+	"github.com/rs/zerolog/log"
+)
+
+// EnvVarPrefix starts every env var in envVars.
+const EnvVarPrefix = "EMBRR__"
+
+// MinTTL is the shortest lifetime a secret can be given. It is fixed, since a shorter one would
+// expire before a person could open the link.
+const MinTTL = time.Minute
+
+// envVars lists the env vars for each config key, without EnvVarPrefix. When more than one is set,
+// the first in the list wins, so aliases go after the main name.
+var envVars = map[string][]string{
+	"http.host":    {"HTTP_HOST"},
+	"http.port":    {"HTTP_PORT"},
+	"http.baseUrl": {"HTTP_BASE_URL"},
+
+	"logs.level":      {"LOGS_LEVEL"},
+	"logs.path":       {"LOGS_PATH"},
+	"logs.maxSize":    {"LOGS_MAX_SIZE"},
+	"logs.maxBackups": {"LOGS_MAX_BACKUPS"},
+
+	"storage.type":            {"STORAGE_TYPE"},
+	"storage.memory.maxSize":  {"STORAGE_MEMORY_MAX_SIZE"},
+	"storage.redis.url":       {"STORAGE_REDIS_URL"},
+	"storage.redis.keyPrefix": {"STORAGE_REDIS_KEY_PREFIX"},
+
+	"limits.maxSecretSize": {"LIMITS_MAX_SECRET_SIZE"},
+	"limits.defaultTTL":    {"LIMITS_DEFAULT_TTL"},
+	"limits.maxTTL":        {"LIMITS_MAX_TTL"},
+}
+
+type Config struct {
+	Http    Http    `koanf:"http"`
+	Logs    Logs    `koanf:"logs"`
+	Storage Storage `koanf:"storage"`
+	Limits  Limits  `koanf:"limits"`
+}
+
+type Http struct {
+	Host string `koanf:"host"`
+	Port int    `koanf:"port"`
+	// BaseURL is the path the web client and the API are served under. New stores it with a
+	// leading and a trailing slash, so it is "/" when embrr is served from the root.
+	BaseURL string `koanf:"baseUrl"`
+}
+
+type Logs struct {
+	Level string `koanf:"level"`
+	// Path is a directory for embrr.log. Empty logs to stderr only.
+	Path       string `koanf:"path"`
+	MaxSize    int    `koanf:"maxSize"`
+	MaxBackups int    `koanf:"maxBackups"`
+}
+
+type StorageType string
+
+const (
+	StorageTypeMemory StorageType = "memory"
+	StorageTypeRedis  StorageType = "redis"
+)
+
+type Storage struct {
+	Type   StorageType   `koanf:"type"`
+	Memory StorageMemory `koanf:"memory"`
+	Redis  StorageRedis  `koanf:"redis"`
+}
+
+type StorageMemory struct {
+	// MaxSize caps the bytes of all stored blobs together.
+	MaxSize Size `koanf:"maxSize"`
+}
+
+type StorageRedis struct {
+	// URL is a redis:// or rediss:// URL, with the password and database in it when needed.
+	URL       string `koanf:"url"`
+	KeyPrefix string `koanf:"keyPrefix"`
+}
+
+type Limits struct {
+	// MaxSecretSize is the largest blob the server takes.
+	MaxSecretSize Size          `koanf:"maxSecretSize"`
+	DefaultTTL    time.Duration `koanf:"defaultTTL"`
+	MaxTTL        time.Duration `koanf:"maxTTL"`
+}
+
+// Size is a number of bytes. In the config it is an integer or a string like "512MiB" or "20MB".
+type Size int64
+
+func (s *Size) UnmarshalText(text []byte) error {
+	n, err := humanize.ParseBytes(strings.TrimSpace(string(text)))
+	if err != nil {
+		return errors.Wrapf(err, "invalid size: '%s'", text)
+	}
+
+	*s = Size(n)
+
+	return nil
+}
+
+func (s Size) String() string {
+	return humanize.IBytes(uint64(s))
+}
+
+func DefaultConfig() *Config {
+	return &Config{
+		Http: Http{
+			Host:    "127.0.0.1",
+			Port:    7478,
+			BaseURL: "/",
+		},
+		Logs: Logs{
+			Level:      "INFO",
+			Path:       "",
+			MaxSize:    50,
+			MaxBackups: 3,
+		},
+		Storage: Storage{
+			Type: StorageTypeMemory,
+			Memory: StorageMemory{
+				MaxSize: 512 << 20,
+			},
+			Redis: StorageRedis{
+				KeyPrefix: "embrr:",
+			},
+		},
+		Limits: Limits{
+			MaxSecretSize: 26 << 20,
+			DefaultTTL:    24 * time.Hour,
+			MaxTTL:        7 * 24 * time.Hour,
+		},
+	}
+}
+
+// New loads the config: the defaults, then the config file, then EMBRR__ env vars. configPath is a
+// .toml file, or a directory whose config.toml is read when it exists. embrr never writes it.
+func New(configPath string) (*Config, error) {
+	c := DefaultConfig()
+
+	if err := c.load(configPath); err != nil {
+		return nil, err
+	}
+
+	if err := c.validate(); err != nil {
+		return nil, err
+	}
+
+	if c.Logs.Path != "" && !filepath.IsAbs(c.Logs.Path) {
+		c.Logs.Path = filepath.Join(configDir(configPath), c.Logs.Path)
+	}
+
+	return c, nil
+}
+
+func (c *Config) validate() error {
+	baseURL, err := normalizeBaseURL(c.Http.BaseURL)
+	if err != nil {
+		return err
+	}
+
+	c.Http.BaseURL = baseURL
+
+	if c.Http.Port < 1 || c.Http.Port > 65535 {
+		return errors.Errorf("invalid http.port: %d", c.Http.Port)
+	}
+
+	if c.Limits.MaxSecretSize <= 0 {
+		return errors.New("limits.maxSecretSize must be larger than 0")
+	}
+
+	if c.Limits.MaxTTL < MinTTL {
+		return errors.Errorf("limits.maxTTL must be at least %s", MinTTL)
+	}
+
+	if c.Limits.DefaultTTL < MinTTL || c.Limits.DefaultTTL > c.Limits.MaxTTL {
+		return errors.Errorf("limits.defaultTTL must be between %s and limits.maxTTL (%s)", MinTTL, c.Limits.MaxTTL)
+	}
+
+	// The API speaks whole seconds.
+	if c.Limits.DefaultTTL%time.Second != 0 || c.Limits.MaxTTL%time.Second != 0 {
+		return errors.New("limits.defaultTTL and limits.maxTTL must be whole seconds")
+	}
+
+	switch c.Storage.Type {
+	case StorageTypeMemory:
+		if c.Storage.Memory.MaxSize < c.Limits.MaxSecretSize {
+			return errors.Errorf("storage.memory.maxSize (%s) must be at least limits.maxSecretSize (%s)", c.Storage.Memory.MaxSize, c.Limits.MaxSecretSize)
+		}
+
+	case StorageTypeRedis:
+		if c.Storage.Redis.URL == "" {
+			return errors.New("storage.redis.url is required for storage.type redis")
+		}
+
+	default:
+		return errors.Errorf("invalid storage.type: '%s', use memory or redis", c.Storage.Type)
+	}
+
+	return nil
+}
+
+// rxpBaseURLSegment matches a path segment of unreserved URL characters (RFC 3986). Nothing escapes
+// those, so the base URL reads the same in a route pattern and in a link.
+var rxpBaseURLSegment = regexp.MustCompile(`^[A-Za-z0-9._~-]+$`)
+
+// normalizeBaseURL returns baseURL with a leading and a trailing slash. "embrr", "/embrr" and
+// "/embrr/" are the same base URL.
+func normalizeBaseURL(baseURL string) (string, error) {
+	path := strings.Trim(strings.TrimSpace(baseURL), "/")
+	if path == "" {
+		return "/", nil
+	}
+
+	for segment := range strings.SplitSeq(path, "/") {
+		if segment == "." || segment == ".." || !rxpBaseURLSegment.MatchString(segment) {
+			return "", errors.Errorf("invalid http.baseUrl: '%s' is not a path like /embrr, of letters, digits and . _ ~ - between its slashes", baseURL)
+		}
+	}
+
+	return "/" + path + "/", nil
+}
+
+func (c *Config) load(configPath string) error {
+	k := koanf.New(".")
+
+	path, err := configFile(configPath)
+	if err != nil {
+		return err
+	}
+
+	if path != "" {
+		content, err := os.ReadFile(path)
+		if err != nil {
+			return errors.Wrapf(err, "could not read config file: %s", path)
+		}
+
+		if err := k.Load(rawbytes.Provider(content), toml.Parser()); err != nil {
+			return errors.Wrapf(err, "could not parse config file: %s", path)
+		}
+	}
+
+	warnUnknownEnv()
+
+	env, err := envValues()
+	if err != nil {
+		return err
+	}
+
+	if err := k.Load(confmap.Provider(env, "."), nil); err != nil {
+		return errors.Wrap(err, "could not load config env vars")
+	}
+
+	if err := k.Unmarshal("", c); err != nil {
+		return errors.Wrap(err, "could not decode config")
+	}
+
+	return nil
+}
+
+// configFile returns the file configPath points at, or "" when there is none to read.
+func configFile(configPath string) (string, error) {
+	if configPath == "" {
+		return "", nil
+	}
+
+	info, err := os.Stat(configPath)
+	if err != nil {
+		return "", errors.Wrap(err, "could not read config")
+	}
+
+	if !info.IsDir() {
+		if filepath.Ext(configPath) != ".toml" {
+			return "", errors.Errorf("unsupported config file: %s, use a .toml file", configPath)
+		}
+
+		return configPath, nil
+	}
+
+	path := filepath.Join(configPath, "config.toml")
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+
+	return path, nil
+}
+
+// configDir is the directory a relative logs.path resolves against: the config file's directory,
+// the config path itself when it names a directory, or the working directory.
+func configDir(configPath string) string {
+	if configPath == "" {
+		return ""
+	}
+
+	if info, err := os.Stat(configPath); err == nil && info.IsDir() {
+		return configPath
+	}
+
+	return filepath.Dir(configPath)
+}
+
+// envValues returns the config keys set by the env vars in envVars.
+func envValues() (map[string]any, error) {
+	values := make(map[string]any)
+
+	for key, names := range envVars {
+		for _, name := range names {
+			value, ok, err := lookupEnv(name)
+			if err != nil {
+				return nil, err
+			}
+
+			if ok {
+				values[key] = value
+				break
+			}
+		}
+	}
+
+	return values, nil
+}
+
+// lookupEnv returns the value of EMBRR__<name>, or the contents of the file that
+// EMBRR__<name>_FILE names when that is set, as Docker and Kubernetes mount secrets. Empty values
+// count as unset.
+func lookupEnv(name string) (string, bool, error) {
+	if path := os.Getenv(EnvVarPrefix + name + "_FILE"); path != "" {
+		content, err := os.ReadFile(path)
+		if err != nil {
+			return "", false, errors.Wrapf(err, "could not read %s%s_FILE", EnvVarPrefix, name)
+		}
+
+		return strings.TrimSpace(string(content)), true, nil
+	}
+
+	if value := os.Getenv(EnvVarPrefix + name); value != "" {
+		return value, true, nil
+	}
+
+	return "", false, nil
+}
+
+// warnUnknownEnv logs every EMBRR__ env var that is not in envVars, with or without the _FILE
+// suffix, since a typo would otherwise be ignored without a trace.
+func warnUnknownEnv() {
+	names := make(map[string]struct{})
+	for _, list := range envVars {
+		for _, name := range list {
+			names[name] = struct{}{}
+		}
+	}
+
+	for _, kv := range os.Environ() {
+		env, _, _ := strings.Cut(kv, "=")
+
+		name, ok := strings.CutPrefix(env, EnvVarPrefix)
+		if !ok {
+			continue
+		}
+
+		base, _ := strings.CutSuffix(name, "_FILE")
+		_, known := names[name]
+		_, knownFile := names[base]
+		if !known && !knownFile {
+			log.Warn().Str("env", env).Msg("unknown config env var")
+		}
+	}
+}

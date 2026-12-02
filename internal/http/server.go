@@ -1,0 +1,192 @@
+// Package http is the HTTP API of docs/protocol.md and the server of the web client.
+package http
+
+import (
+	"context"
+	"io/fs"
+	"net"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/autobrr/embrr/internal/buildinfo"
+	"github.com/autobrr/embrr/internal/config"
+	"github.com/autobrr/embrr/web"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/pkg/errors"
+	"github.com/rs/zerolog"
+)
+
+const maxHeaderBytes = 16 << 10
+
+// serverStore is the part of a store the server uses.
+type serverStore interface {
+	secretStore
+	storePinger
+}
+
+type Server struct {
+	log zerolog.Logger
+	cfg *config.Config
+
+	httpServer *http.Server
+	listener   net.Listener
+
+	healthHandler *healthHandler
+	secretHandler *secretHandler
+	webHandler    *webHandler
+	clientConfig  clientConfig
+}
+
+func NewServer(log zerolog.Logger, cfg *config.Config, store serverStore) (*Server, error) {
+	return newServer(log, cfg, store, web.DistDirFS)
+}
+
+func newServer(log zerolog.Logger, cfg *config.Config, store serverStore, build fs.FS) (*Server, error) {
+	clientCfg := newClientConfig(cfg)
+
+	webHandler, err := newWebHandler(log, cfg.Http.BaseURL, build, clientCfg)
+	if err != nil {
+		return nil, err
+	}
+
+	s := &Server{
+		log:           log.With().Str("module", "http").Logger(),
+		cfg:           cfg,
+		healthHandler: newHealthHandler(store),
+		secretHandler: newSecretHandler(log, cfg, store),
+		webHandler:    webHandler,
+		clientConfig:  clientCfg,
+	}
+
+	s.httpServer = &http.Server{
+		Handler:           s.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		// A secret is uploaded in one request body, which takes a few minutes at the default
+		// limit on a slow uplink.
+		ReadTimeout:    10 * time.Minute,
+		WriteTimeout:   10 * time.Minute,
+		IdleTimeout:    2 * time.Minute,
+		MaxHeaderBytes: maxHeaderBytes,
+	}
+
+	return s, nil
+}
+
+// Listen binds the configured address. It returns before serving, so a taken port fails startup.
+func (s *Server) Listen() error {
+	addr := net.JoinHostPort(s.cfg.Http.Host, strconv.Itoa(s.cfg.Http.Port))
+
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return errors.Wrapf(err, "could not listen on %s", addr)
+	}
+
+	s.listener = listener
+
+	s.log.Info().Str("url", "http://"+listener.Addr().String()+s.cfg.Http.BaseURL).Msg("http server listening")
+
+	return nil
+}
+
+// Serve blocks until Shutdown. It requires a prior Listen.
+func (s *Server) Serve() error {
+	if err := s.httpServer.Serve(s.listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+
+	return nil
+}
+
+// Shutdown waits for requests in flight until ctx ends, then closes the connections still open.
+func (s *Server) Shutdown(ctx context.Context) error {
+	if err := s.httpServer.Shutdown(ctx); err != nil {
+		_ = s.httpServer.Close()
+
+		return errors.Wrap(err, "could not shut down http server gracefully")
+	}
+
+	return nil
+}
+
+func (s *Server) Handler() http.Handler {
+	r := chi.NewRouter()
+
+	r.Use(recoverer(s.log))
+	r.Use(requestLogger(s.log))
+	r.Use(securityHeaders)
+
+	apiRouter := chi.NewRouter()
+	apiRouter.Use(apiHeaders)
+	apiRouter.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusNotFound, "not found")
+	})
+	apiRouter.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	})
+
+	apiRouter.Route("/healthz", s.healthHandler.Routes)
+	apiRouter.Route("/v1", func(r chi.Router) {
+		r.Get("/config", s.getConfig)
+		r.Route("/secrets", s.secretHandler.Routes)
+	})
+
+	baseURL := s.cfg.Http.BaseURL
+
+	r.Route(baseURL, func(r chi.Router) {
+		r.Mount("/api", apiRouter)
+		s.webHandler.Routes(r)
+	})
+
+	if baseURL != "/" {
+		// The base URL ends with a slash, and chi mounts such a pattern on the paths below it only.
+		withoutSlash := strings.TrimSuffix(baseURL, "/")
+		r.Get(withoutSlash, redirectToBaseURL(baseURL))
+		r.Head(withoutSlash, redirectToBaseURL(baseURL))
+	}
+
+	return r
+}
+
+func (s *Server) getConfig(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.clientConfig)
+}
+
+// clientConfig is what a client needs before it uploads. GET /api/v1/config answers with it, and
+// the index page carries the same JSON, so the web client needs no request to start.
+type clientConfig struct {
+	Version       string    `json:"version"`
+	MaxSecretSize int64     `json:"maxSecretSize"`
+	TTL           ttlConfig `json:"ttl"`
+}
+
+// ttlConfig is in seconds.
+type ttlConfig struct {
+	Min     int64 `json:"min"`
+	Default int64 `json:"default"`
+	Max     int64 `json:"max"`
+}
+
+func newClientConfig(cfg *config.Config) clientConfig {
+	return clientConfig{
+		Version:       buildinfo.Version,
+		MaxSecretSize: int64(cfg.Limits.MaxSecretSize),
+		TTL: ttlConfig{
+			Min:     int64(config.MinTTL / time.Second),
+			Default: int64(cfg.Limits.DefaultTTL / time.Second),
+			Max:     int64(cfg.Limits.MaxTTL / time.Second),
+		},
+	}
+}
+
+// redirectToBaseURL sends a request for the base URL without its trailing slash to the base URL.
+func redirectToBaseURL(baseURL string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		target := url.URL{Path: baseURL, RawQuery: r.URL.RawQuery}
+
+		http.Redirect(w, r, target.String(), http.StatusMovedPermanently)
+	}
+}

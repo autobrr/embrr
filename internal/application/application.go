@@ -1,0 +1,119 @@
+// Package application wires the server together and runs it until it is told to stop.
+package application
+
+import (
+	"context"
+	"time"
+
+	"github.com/autobrr/embrr/internal/buildinfo"
+	"github.com/autobrr/embrr/internal/config"
+	"github.com/autobrr/embrr/internal/http"
+	"github.com/autobrr/embrr/internal/logger"
+	"github.com/autobrr/embrr/internal/store"
+	"github.com/autobrr/embrr/internal/store/memory"
+	"github.com/autobrr/embrr/internal/store/redis"
+
+	"github.com/pkg/errors"
+	"github.com/rs/zerolog"
+)
+
+// shutdownTimeout bounds how long requests in flight may finish after a stop signal. An upload of
+// the largest secret on a slow link can take longer and is cut off.
+const shutdownTimeout = 15 * time.Second
+
+type App struct {
+	log      zerolog.Logger
+	cfg      *config.Config
+	closeLog func() error
+}
+
+func New(cfg *config.Config) *App {
+	log, closeLog := logger.New(cfg.Logs)
+
+	return &App{
+		log:      log,
+		cfg:      cfg,
+		closeLog: closeLog,
+	}
+}
+
+// Run starts the server and blocks until ctx ends or the server fails, then shuts it down.
+// Cancelling ctx is a clean shutdown and returns nil.
+func (app *App) Run(ctx context.Context) error {
+	defer func() {
+		if err := app.closeLog(); err != nil {
+			app.log.Error().Err(err).Msg("could not close log file")
+		}
+	}()
+
+	app.log.Info().
+		Str("version", buildinfo.Version).
+		Str("commit", buildinfo.Commit).
+		Str("build_date", buildinfo.Date).
+		Str("storage", string(app.cfg.Storage.Type)).
+		Msg("starting embrr")
+
+	st, err := openStore(ctx, app.log, app.cfg.Storage)
+	if err != nil {
+		return err
+	}
+
+	defer func() {
+		if err := st.Close(); err != nil {
+			app.log.Error().Err(err).Msg("could not close store")
+		}
+	}()
+
+	srv, err := http.NewServer(app.log, app.cfg, st)
+	if err != nil {
+		return errors.Wrap(err, "could not create http server")
+	}
+
+	if err := srv.Listen(); err != nil {
+		return err
+	}
+
+	serveErr := make(chan error, 1)
+	go func() {
+		serveErr <- srv.Serve()
+	}()
+
+	select {
+	case <-ctx.Done():
+	case err := <-serveErr:
+		if err != nil {
+			return errors.Wrap(err, "http server stopped")
+		}
+	}
+
+	app.log.Info().Msg("shutting down")
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		app.log.Error().Err(err).Msg("could not shut down http server")
+	}
+
+	return nil
+}
+
+func openStore(ctx context.Context, log zerolog.Logger, cfg config.Storage) (store.Store, error) {
+	switch cfg.Type {
+	case config.StorageTypeMemory:
+		return memory.New(log, int64(cfg.Memory.MaxSize)), nil
+
+	case config.StorageTypeRedis:
+		connectCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+
+		st, err := redis.New(connectCtx, log, cfg.Redis.URL, cfg.Redis.KeyPrefix)
+		if err != nil {
+			return nil, errors.Wrap(err, "could not open redis store")
+		}
+
+		return st, nil
+	}
+
+	return nil, errors.Errorf("unknown storage type: %s", cfg.Type)
+}

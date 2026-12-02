@@ -1,0 +1,76 @@
+version: 2
+
+project_name: embrr
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: embrr-server
+    main: ./cmd/embrr-server
+    binary: embrr-server
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+      - freebsd
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    # .Version is the tag without its v. embrr reports its version as tagged, like the Docker image.
+    ldflags:
+      - -s -w
+      - -X github.com/autobrr/embrr/internal/buildinfo.Version=v{{.Version}}
+      - -X github.com/autobrr/embrr/internal/buildinfo.Commit={{.Commit}}
+      - -X github.com/autobrr/embrr/internal/buildinfo.Date={{.Date}}
+      - -X github.com/autobrr/embrr/internal/buildinfo.BuiltBy=GoReleaser
+
+archives:
+  - id: embrr-server
+    ids:
+      - embrr-server
+    name_template: >-
+      embrr-server_v{{ .Version }}_{{ .Os }}_{{ .Arch }}
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - LICENSE
+      - README.md
+      - config.toml
+
+checksum:
+  name_template: checksums.txt
+
+release:
+  prerelease: auto
+  footer: |
+    **Full Changelog**: https://github.com/autobrr/embrr/compare/{{ .PreviousTag }}...{{ .Tag }}
+
+    ## Docker images
+
+    - `docker pull ghcr.io/autobrr/embrr:{{ .Tag }}`
+
+changelog:
+  sort: asc
+  use: github
+  filters:
+    exclude:
+      - Merge pull request
+      - Merge remote-tracking branch
+      - Merge branch
+  groups:
+    - title: 'New Features'
+      regexp: "^.*feat(\\([\\w/]+\\))?:+.*$"
+      order: 0
+    - title: 'Bug fixes'
+      regexp: "^.*fix(\\([\\w/]+\\))?:+.*$"
+      order: 10
+    - title: Other work
+      order: 999

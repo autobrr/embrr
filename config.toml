@@ -1,0 +1,56 @@
+# embrr-server configuration.
+#
+# Every key is optional and shows its default. Each one can also be set with an
+# env var, which wins over this file: EMBRR__ plus the name in the README, like
+# EMBRR__HTTP_PORT=8080. Add _FILE to read the value from a file, like
+# EMBRR__STORAGE_REDIS_URL_FILE=/run/secrets/redis_url.
+#
+# Start with: embrr-server --config config.toml
+# A directory works too, its config.toml is read when it exists.
+
+[http]
+# Address to listen on. Use 0.0.0.0 to listen on every interface, as the
+# Docker image does.
+host = "127.0.0.1"
+port = 7478
+# Path embrr is served under behind a reverse proxy, like "/embrr". Share links
+# and the API live below it.
+baseUrl = "/"
+
+[logs]
+# trace, debug, info, warn or error. debug logs every request: method, path,
+# status and duration, never a body or a token.
+level = "info"
+# Directory for embrr.log. Empty logs to stderr only. A relative path is
+# relative to the config file.
+path = ""
+# Size in MB at which embrr.log is rotated, and how many old files to keep.
+maxSize = 50
+maxBackups = 3
+
+[storage]
+# memory keeps secrets in the process: nothing to set up, and every secret is
+# gone on restart. redis keeps them in Redis 6.2+ or Valkey, so they survive a
+# restart and several embrr processes can share them.
+type = "memory"
+
+[storage.memory]
+# Total size of all stored secrets. A new secret that does not fit is refused
+# with 507 until others are read or expire. Must be at least
+# limits.maxSecretSize.
+maxSize = "512MiB"
+
+[storage.redis]
+# redis://[user:password@]host:port/db, or rediss:// for TLS.
+url = ""
+# Prefix of every key embrr writes, to share a database with other apps.
+keyPrefix = "embrr:"
+
+[limits]
+# Largest stored secret, after encryption. Sizes take units like KB, MB, KiB,
+# MiB or a plain number of bytes.
+maxSecretSize = "26MiB"
+# Lifetime of a secret when the client asks for none, and the longest one it
+# may ask for. The shortest is always 1m. Use Go durations: 30m, 24h, 168h.
+defaultTTL = "24h"
+maxTTL = "168h"
