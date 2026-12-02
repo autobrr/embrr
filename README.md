@@ -53,10 +53,10 @@ Settings come from the defaults, then the config file, then env vars. An env var
 | `logs.maxSize` | `EMBRR__LOGS_MAX_SIZE` | `50` | Size in MB at which the log file rotates. |
 | `logs.maxBackups` | `EMBRR__LOGS_MAX_BACKUPS` | `3` | Rotated log files to keep. |
 | `storage.type` | `EMBRR__STORAGE_TYPE` | `memory` | `memory` or `redis`. |
-| `storage.memory.maxSize` | `EMBRR__STORAGE_MEMORY_MAX_SIZE` | `512MiB` | Total size of all secrets in memory. At least `limits.maxSecretSize`. |
+| `storage.memory.maxSize` | `EMBRR__STORAGE_MEMORY_MAX_SIZE` | `512MiB` | Total size of all secrets in memory, plus 256 bytes per secret. At least `limits.maxSecretSize`. |
 | `storage.redis.url` | `EMBRR__STORAGE_REDIS_URL` | empty | `redis://` or `rediss://` URL, with password and database. Required for `redis`. |
 | `storage.redis.keyPrefix` | `EMBRR__STORAGE_REDIS_KEY_PREFIX` | `embrr:` | Prefix of every key embrr writes. |
-| `limits.maxSecretSize` | `EMBRR__LIMITS_MAX_SECRET_SIZE` | `26MiB` | Largest secret the server stores, after encryption. |
+| `limits.maxSecretSize` | `EMBRR__LIMITS_MAX_SECRET_SIZE` | `26MiB` | Largest secret the server stores, after encryption. With `redis`, at most 512 MiB less 56 bytes. |
 | `limits.defaultTTL` | `EMBRR__LIMITS_DEFAULT_TTL` | `24h` | Lifetime of a secret when the client sets none. |
 | `limits.maxTTL` | `EMBRR__LIMITS_MAX_TTL` | `168h` | Longest lifetime a client may set. |
 
@@ -64,11 +64,15 @@ Sizes take a plain number of bytes or a unit: `20MB`, `26MiB`, `1GiB`. Durations
 
 ## Storage
 
-**memory** is the default. Secrets live in the server process and nothing touches the disk. A restart or crash deletes every secret that was not read yet, and links to them answer as if they were viewed. `storage.memory.maxSize` caps the memory secrets take. When it is full the server refuses new secrets with `507` until others are read or expire. One process only: two embrr processes do not see each other's secrets.
+**memory** is the default. Secrets live in the server process and nothing touches the disk. A restart or crash deletes every secret that was not read yet, and links to them answer as if they were viewed. `storage.memory.maxSize` caps what the store counts: each secret's size plus 256 bytes for its entry, so many small secrets fill it too. The process needs some memory beyond it, for uploads in flight and the runtime. When it is full the server refuses new secrets with `507` until others are read or expire. One process only: two embrr processes do not see each other's secrets.
 
 **redis** keeps secrets in Redis 6.2 or later, or Valkey. They survive a restart of embrr, and several embrr processes behind a load balancer can share one Redis. Redis expires secrets on its own. Whether they survive a restart of Redis depends on its persistence settings. A secret on disk in Redis is still encrypted, but with no persistence there is nothing to leak from a disk at all.
 
-Either way the server holds only the encrypted blob and the SHA-256 of the access token. Reading a secret and deleting it happen in one atomic step.
+Give Redis a `maxmemory` and `maxmemory-policy noeviction`, as the compose example does. With an evicting policy like `allkeys-lru`, one client that uploads large secrets makes Redis delete other people's secrets before anyone read them: at `maxmemory 100mb`, six 26 MiB uploads evicted one. With `noeviction` a full Redis refuses new secrets instead, and the upload fails until secrets are read or expire.
+
+embrr takes a secret from Redis in three steps: it claims the secret, reads it, then deletes it. From the claim on, every other request for it answers `404`, so a secret is handed out at most once. When the read fails after the claim, embrr gives the claim back and the link opens again. When that fails too, because Redis stays unreachable or embrr stops at that moment, nobody gets the secret: it stays claimed for a grace period of at least a minute, longer when the Redis timeouts are long, and then Redis deletes it.
+
+Either way the server holds only the encrypted blob and the SHA-256 of the access token. Of two requests racing for one secret, exactly one gets it.
 
 ## Shutdown
 

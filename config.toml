@@ -50,7 +50,8 @@ maxBackups = 3
 type = "memory"
 
 [storage.memory]
-# Total size of all stored secrets. A new secret that does not fit is refused
+# Total size of all stored secrets, counting 256 bytes per secret on top of
+# its size. A new secret that does not fit is refused
 # with 507 until others are read or expire. Must be at least
 # limits.maxSecretSize.
 maxSize = "512MiB"
@@ -63,7 +64,8 @@ keyPrefix = "embrr:"
 
 [limits]
 # Largest stored secret, after encryption. Sizes take units like KB, MB, KiB,
-# MiB or a plain number of bytes.
+# MiB or a plain number of bytes. With storage.type redis, at most 512MiB less
+# 56 bytes, the largest string Redis holds.
 maxSecretSize = "26MiB"
 # Lifetime of a secret when the client asks for none, and the longest one it
 # may ask for. The shortest is always 1m. Use Go durations: 30m, 24h, 168h.

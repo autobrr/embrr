@@ -34,14 +34,15 @@ type Secret struct {
 
 // Store keeps secrets. Every method is safe for concurrent use.
 type Store interface {
-	// Store saves secret under id until secret.ExpiresAt. It returns ErrExists when id is taken.
+	// Store saves secret under id until secret.ExpiresAt. It returns ErrExists when id is taken by
+	// another secret. Storing the same secret under id again, as a retry does, is not an error.
 	Store(ctx context.Context, id string, secret Secret) error
 
 	// Peek returns when the secret expires, without consuming it.
 	Peek(ctx context.Context, id string, tokenHash TokenHash) (time.Time, error)
 
-	// Take returns the secret and deletes it in one step, so of two callers racing for one secret
-	// exactly one gets it. A wrong token leaves the secret in place.
+	// Take returns the secret and deletes it, so of two callers racing for one secret exactly one
+	// gets it. A wrong token leaves the secret in place.
 	Take(ctx context.Context, id string, tokenHash TokenHash) (*Secret, error)
 
 	Ping(ctx context.Context) error

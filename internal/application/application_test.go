@@ -19,7 +19,7 @@ import (
 func Test_openStore(t *testing.T) {
 	cfg := config.DefaultConfig().Storage
 
-	st, err := openStore(t.Context(), zerolog.Nop(), cfg)
+	st, err := openStore(t.Context(), zerolog.Nop(), cfg, 1<<20)
 	require.NoError(t, err)
 	assert.NoError(t, st.Ping(t.Context()))
 	assert.NoError(t, st.Close())
@@ -28,13 +28,13 @@ func Test_openStore(t *testing.T) {
 	cfg.Type = config.StorageTypeRedis
 	cfg.Redis.URL = "redis://" + mr.Addr()
 
-	st, err = openStore(t.Context(), zerolog.Nop(), cfg)
+	st, err = openStore(t.Context(), zerolog.Nop(), cfg, 1<<20)
 	require.NoError(t, err)
 	assert.NoError(t, st.Ping(t.Context()))
 	assert.NoError(t, st.Close())
 
 	cfg.Type = "disk"
-	_, err = openStore(t.Context(), zerolog.Nop(), cfg)
+	_, err = openStore(t.Context(), zerolog.Nop(), cfg, 1<<20)
 	assert.Error(t, err)
 }
 

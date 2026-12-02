@@ -41,3 +41,12 @@ func TestRoot_InvalidConfig(t *testing.T) {
 
 	assert.Error(t, cmd.Execute())
 }
+
+func TestRoot_InvalidLogLevel(t *testing.T) {
+	cmd := newRootCommand()
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs([]string{"--log-level", "verbose"})
+
+	assert.ErrorContains(t, cmd.Execute(), "--log-level")
+}

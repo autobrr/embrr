@@ -1,9 +1,9 @@
 package http
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
+	"io"
 	"net/http"
 	"strconv"
 	"time"
@@ -207,14 +207,13 @@ func (h *secretHandler) readBlob(w http.ResponseWriter, r *http.Request) ([]byte
 		return nil, http.StatusRequestEntityTooLarge, errors.Errorf("secret is larger than %d bytes", h.maxSecretSize)
 	}
 
-	body := http.MaxBytesReader(w, r.Body, h.maxSecretSize)
-
-	var buf bytes.Buffer
+	sizeHint := h.maxSecretSize
 	if r.ContentLength > 0 {
-		buf.Grow(int(r.ContentLength))
+		sizeHint = r.ContentLength
 	}
 
-	if _, err := buf.ReadFrom(body); err != nil {
+	blob, err := readBody(http.MaxBytesReader(w, r.Body, h.maxSecretSize), int(sizeHint))
+	if err != nil {
 		var maxBytesErr *http.MaxBytesError
 		if errors.As(err, &maxBytesErr) {
 			return nil, http.StatusRequestEntityTooLarge, errors.Errorf("secret is larger than %d bytes", h.maxSecretSize)
@@ -223,15 +222,74 @@ func (h *secretHandler) readBlob(w http.ResponseWriter, r *http.Request) ([]byte
 		return nil, http.StatusBadRequest, errors.New("could not read body")
 	}
 
-	if buf.Len() == 0 {
+	if len(blob) == 0 {
 		return nil, http.StatusBadRequest, errors.New("body is empty")
 	}
 
-	if !secret.ValidBlobHeader(buf.Bytes()) {
+	if !secret.ValidBlobHeader(blob) {
 		return nil, http.StatusBadRequest, errors.New("body is not a version 1 blob")
 	}
 
-	return buf.Bytes(), 0, nil
+	return blob, 0, nil
+}
+
+// readBufferSize is the buffer readBody starts with. Every upload in flight holds it from its
+// first byte, whatever length it declares.
+const readBufferSize = 16 << 10
+
+// readBody reads r to the end. Its buffer starts at readBufferSize and doubles as bytes arrive,
+// never past sizeHint, so the memory an upload holds follows what the client has sent and not
+// what it declared: at most twice what arrived. A body of exactly sizeHint bytes then ends in a
+// buffer of exactly that capacity, without a final copy. The slice it returns has no spare
+// capacity, because a store keeps it as it is.
+func readBody(r io.Reader, sizeHint int) ([]byte, error) {
+	buf := make([]byte, 0, min(readBufferSize, max(sizeHint, 1)))
+
+	for {
+		if len(buf) == cap(buf) {
+			if len(buf) >= sizeHint {
+				// Most bodies end at the hint. Look for the end with one byte before growing.
+				var probe [1]byte
+
+				n, err := r.Read(probe[:])
+				if n > 0 {
+					buf = append(buf, probe[0])
+					continue
+				}
+
+				if errors.Is(err, io.EOF) {
+					break
+				}
+
+				if err != nil {
+					return nil, err
+				}
+
+				continue
+			}
+
+			grown := make([]byte, len(buf), min(2*cap(buf), sizeHint))
+			copy(grown, buf)
+			buf = grown
+		}
+
+		n, err := r.Read(buf[len(buf):cap(buf)])
+		buf = buf[:len(buf)+n]
+
+		if errors.Is(err, io.EOF) {
+			break
+		}
+
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if cap(buf) > len(buf) {
+		buf = append(make([]byte, 0, len(buf)), buf...)
+	}
+
+	return buf, nil
 }
 
 func parseToken(w http.ResponseWriter, r *http.Request) (secret.Token, bool) {
