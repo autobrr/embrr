@@ -37,6 +37,9 @@ interface Sealed {
   link: string;
   id: string;
   size: number;
+  ttl: number;
+  fileName: string | null;
+  hasText: boolean;
   expiresAt: Date;
 }
 
@@ -182,6 +185,9 @@ function ComposeForm({ onSealed }: ComposeFormProps) {
         link: buildLink(serverUrl(), stored.id, key, currentLanguage()),
         id: stored.id,
         size: blob.length,
+        ttl,
+        fileName: file ? file.name : null,
+        hasText: text !== "",
         expiresAt: stored.expiresAt,
       });
     } catch (err) {
@@ -299,6 +305,9 @@ function SealedLink({ sealed, onReset }: SealedLinkProps) {
       link={sealed.link}
       id={sealed.id}
       size={sealed.size}
+      ttl={sealed.ttl}
+      fileName={sealed.fileName}
+      hasText={sealed.hasText}
       expiresAt={sealed.expiresAt}
       linkProps={{ readOnly: true, value: sealed.link, dir: "ltr", onFocus: selectAll, onClick: selectAll }}
       canShare={typeof navigator.share === "function"}

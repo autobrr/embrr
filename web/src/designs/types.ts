@@ -63,6 +63,11 @@ export interface SealedProps {
   // id is the part of the link the server knows, and size the bytes it stores.
   id: string;
   size: number;
+  // What went in: the lifetime that was asked for, in seconds, the name of the attached file, and
+  // whether there was text.
+  ttl: number;
+  fileName: string | null;
+  hasText: boolean;
   expiresAt: Date;
   // Spread linkProps on an <input> that shows the link: read only, left to right, selected on focus.
   linkProps: InputHTMLAttributes<HTMLInputElement>;
