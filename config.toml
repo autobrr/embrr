@@ -89,6 +89,13 @@ maxTTL = "168h"
 # the server answers 429 with Retry-After. Health checks and the web UI's
 # files do not count.
 requestsPerMinute = 120
+# Bytes of secrets a client may have stored that nobody has opened yet, each
+# counted with 256 bytes on top of its size. A secret stops counting when it
+# is viewed or expires. Over it the server answers 429. The default is 4 times
+# limits.maxSecretSize and follows it, so leave it unset unless you mean to
+# change it. 0 turns it off; any other value must be at least maxSecretSize.
+# The count lives in this process and starts empty on a restart.
+# maxStored = "104MiB"
 # Uploads and downloads a client has in progress at once. Over it the server
 # answers 429 with Retry-After.
 maxTransfers = 4

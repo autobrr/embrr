@@ -59,6 +59,7 @@ var envVars = map[string][]string{
 	"limits.maxInFlight": {"LIMITS_MAX_IN_FLIGHT"},
 
 	"limits.client.requestsPerMinute": {"LIMITS_CLIENT_REQUESTS_PER_MINUTE"},
+	"limits.client.maxStored":         {"LIMITS_CLIENT_MAX_STORED"},
 	"limits.client.maxTransfers":      {"LIMITS_CLIENT_MAX_TRANSFERS"},
 }
 
@@ -68,6 +69,9 @@ const (
 	// defaultInFlightSecrets is limits.maxInFlight in secrets of the largest size. It is twice
 	// defaultMaxTransfers, so one client holds at most half of it.
 	defaultInFlightSecrets = 8
+
+	// defaultStoredSecrets is limits.client.maxStored in secrets of the largest size.
+	defaultStoredSecrets = 4
 
 	defaultMaxTransfers = 4
 )
@@ -210,6 +214,10 @@ type ClientLimits struct {
 	// RequestsPerMinute is the rate of API requests a client may make, in a burst of as many.
 	RequestsPerMinute int `koanf:"requestsPerMinute"`
 
+	// MaxStored caps the bytes of unread, unexpired secrets a client has stored, each counted with
+	// a fixed overhead. It defaults to defaultStoredSecrets times Limits.MaxSecretSize.
+	MaxStored Size `koanf:"maxStored"`
+
 	// MaxTransfers caps the uploads and downloads a client has in progress at once.
 	MaxTransfers int `koanf:"maxTransfers"`
 }
@@ -279,6 +287,7 @@ func DefaultConfig() *Config {
 // deriveLimits sets the limits that follow limits.maxSecretSize.
 func (c *Config) deriveLimits() {
 	c.Limits.MaxInFlight = defaultInFlightSecrets * c.Limits.MaxSecretSize
+	c.Limits.Client.MaxStored = defaultStoredSecrets * c.Limits.MaxSecretSize
 }
 
 // New loads the config: the defaults, then the config file, then EMBRR__ env vars. configPath is a
@@ -349,6 +358,11 @@ func (c *Config) validate() error {
 
 	if c.Limits.Client.RequestsPerMinute < 0 {
 		return errors.New("limits.client.requestsPerMinute must not be negative, 0 turns it off")
+	}
+
+	// A smaller quota refuses the largest secrets for good.
+	if c.Limits.Client.MaxStored != 0 && c.Limits.Client.MaxStored < c.Limits.MaxSecretSize {
+		return errors.Errorf("limits.client.maxStored (%s) must be 0 or at least limits.maxSecretSize (%s)", c.Limits.Client.MaxStored, c.Limits.MaxSecretSize)
 	}
 
 	if c.Limits.Client.MaxTransfers < 0 {
@@ -466,11 +480,15 @@ func (c *Config) load(configPath string) error {
 	}
 
 	// What the config leaves unset follows the limit it may have changed.
-	maxInFlight := c.Limits.MaxInFlight
+	maxInFlight, maxStored := c.Limits.MaxInFlight, c.Limits.Client.MaxStored
 	c.deriveLimits()
 
 	if k.Exists("limits.maxInFlight") {
 		c.Limits.MaxInFlight = maxInFlight
+	}
+
+	if k.Exists("limits.client.maxStored") {
+		c.Limits.Client.MaxStored = maxStored
 	}
 
 	return nil

@@ -61,6 +61,7 @@ Settings come from the defaults, then the config file, then env vars. An env var
 | `limits.maxTTL` | `EMBRR__LIMITS_MAX_TTL` | `168h` | Longest lifetime a client may set. |
 | `limits.maxInFlight` | `EMBRR__LIMITS_MAX_IN_FLIGHT` | 8 × `limits.maxSecretSize` | Bytes of uploads and downloads the server holds in memory at once. Always on, at least `limits.maxSecretSize`. See [Limits](#limits). |
 | `limits.client.requestsPerMinute` | `EMBRR__LIMITS_CLIENT_REQUESTS_PER_MINUTE` | `120` | API requests one client may make per minute, in a burst of as many. `0` turns it off. See [Limits](#limits). |
+| `limits.client.maxStored` | `EMBRR__LIMITS_CLIENT_MAX_STORED` | 4 × `limits.maxSecretSize` | Bytes of unread secrets one client may have stored, each counted as at least 4 KiB. `0` turns it off, any other value is at least `limits.maxSecretSize`. |
 | `limits.client.maxTransfers` | `EMBRR__LIMITS_CLIENT_MAX_TRANSFERS` | `4` | Uploads and downloads one client may have in progress at once. `0` turns it off. |
 
 Sizes take a plain number of bytes or a unit: `20MB`, `26MiB`, `1GiB`. Durations are Go durations: `90m`, `24h`. The shortest lifetime is always one minute. embrr checks the values at startup and refuses to start on a bad one, like a default TTL above the maximum.
@@ -70,6 +71,7 @@ Sizes take a plain number of bytes or a unit: `20MB`, `26MiB`, `1GiB`. Durations
 embrr limits what one client can make it do. A client is an address, and an IPv6 address counts by its /64, the smallest block a provider hands out. Each limit below answers `429` with a `Retry-After` header, and each turns off with `0`, for a reverse proxy that already does the job.
 
 - `limits.client.requestsPerMinute` is the rate of API requests. Health checks and the web UI's files do not count. embrr keeps the count of up to 65536 clients that were active within the last minute. Past that, clients it has not seen yet share one count until the others go quiet.
+- `limits.client.maxStored` is how much a client may have stored that nobody has opened yet, so one client cannot fill the store for everyone. A secret stops counting when it is viewed, by anyone, or expires. Each counts at least 4 KiB, or `limits.maxSecretSize` when that is smaller, so one address holds at most 26624 unread secrets at the defaults. The answer over it says what the limit is and has no `Retry-After`, since nobody knows when a secret will be opened. embrr counts up to 262144 unread secrets across all clients, and past that answers `507` as for a full store.
 - `limits.client.maxTransfers` is the number of uploads and downloads a client has in progress at once, so one client cannot take the whole of `limits.maxInFlight`.
 
 `limits.maxInFlight` caps the bytes of all uploads and downloads in memory together, from every client. An upload reserves its `Content-Length` before embrr reads the body, or `limits.maxSecretSize` when it sends none. A download reserves the size of the secret before the server deletes it. A request that does not fit gets `503` with `Retry-After` and is not queued, and a download refused this way leaves the secret in place. This limit is always on.
@@ -78,7 +80,7 @@ The memory embrr needs is the store (`storage.memory.maxSize`, none with Redis),
 
 The limits count by the client address embrr works out (see [Reverse proxy](#reverse-proxy)). Behind a proxy that is not in `http.trustedProxies`, every request comes from the proxy's address, so all users share one set of limits and one busy user locks out the rest. The `client` field of the access log shows which address embrr counts: if it is always the proxy's, fix `http.trustedProxies`.
 
-The limits live in the server process. They start over when it restarts, and several embrr processes count on their own, also when they share one Redis.
+The limits live in the server process. They start over when it restarts, and several embrr processes count on their own, also when they share one Redis: a client gets each limit once per process, and a secret one process stored and another handed out counts until it expires. embrr does not keep the client addresses of stored secrets: the count of a client is filed under a hash of its address with a key made at startup.
 
 ## Storage
 

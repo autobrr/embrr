@@ -12,6 +12,7 @@ import (
 	"github.com/autobrr/embrr/internal/store"
 	"github.com/autobrr/embrr/pkg/secret"
 
+	"github.com/dustin/go-humanize"
 	"github.com/go-chi/chi/v5"
 	"github.com/pkg/errors"
 	"github.com/rs/zerolog"
@@ -38,6 +39,7 @@ type secretHandler struct {
 
 	budget    *byteBudget
 	transfers *transferLimiter
+	quota     *storedQuota
 
 	maxSecretSize int64
 	defaultTTL    time.Duration
@@ -53,6 +55,7 @@ func newSecretHandler(log zerolog.Logger, cfg *config.Config, secrets secretStor
 		secrets:       secrets,
 		budget:        newByteBudget(int64(cfg.Limits.MaxInFlight)),
 		transfers:     newTransferLimiter(cfg.Limits.Client.MaxTransfers),
+		quota:         newStoredQuota(int64(cfg.Limits.Client.MaxStored), int64(cfg.Limits.MaxSecretSize), time.Now),
 		maxSecretSize: int64(cfg.Limits.MaxSecretSize),
 		defaultTTL:    cfg.Limits.DefaultTTL,
 		maxTTL:        cfg.Limits.MaxTTL,
@@ -106,6 +109,19 @@ func (h *secretHandler) store(w http.ResponseWriter, r *http.Request) {
 	}
 	defer h.transfers.release(key)
 
+	claim, err := h.quota.reserve(key, size)
+	if errors.Is(err, errOverQuota) {
+		writeError(w, http.StatusTooManyRequests, "your address has as much stored as the server allows, "+humanize.IBytes(uint64(h.quota.max))+" of secrets nobody has opened yet, try again when some are viewed or expire")
+		return
+	}
+
+	if err != nil {
+		h.log.Warn().Err(err).Msg("too many unread secrets to count, secret refused")
+		writeStoreFull(w)
+		return
+	}
+	defer h.quota.release(claim)
+
 	if !h.budget.reserve(size) {
 		writeBusy(w)
 		return
@@ -136,7 +152,7 @@ func (h *secretHandler) store(w http.ResponseWriter, r *http.Request) {
 
 		if errors.Is(err, store.ErrFull) {
 			h.log.Warn().Int("size", len(blob)).Msg("store is full, secret refused")
-			writeError(w, http.StatusInsufficientStorage, "the server has no room for this secret right now")
+			writeStoreFull(w)
 			return
 		}
 
@@ -145,6 +161,8 @@ func (h *secretHandler) store(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "could not store secret")
 			return
 		}
+
+		h.quota.store(claim, id, int64(len(blob)), expiresAt)
 
 		writeJSON(w, http.StatusCreated, storeResponse{ID: id, ExpiresAt: expiresAt.Format(time.RFC3339)})
 		return
@@ -208,6 +226,8 @@ func (h *secretHandler) take(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.quota.taken(id)
+
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Length", strconv.Itoa(len(data.Blob)))
 	w.Header().Set(headerExpiresAt, data.ExpiresAt.UTC().Format(time.RFC3339))
@@ -237,6 +257,10 @@ func errTooLarge(maxSecretSize int64) error {
 func writeTooManyTransfers(w http.ResponseWriter) {
 	setRetryAfter(w, transfersRetryAfter)
 	writeError(w, http.StatusTooManyRequests, "too many uploads and downloads from your address at once, try again when one has finished")
+}
+
+func writeStoreFull(w http.ResponseWriter) {
+	writeError(w, http.StatusInsufficientStorage, "the server has no room for this secret right now")
 }
 
 func writeBusy(w http.ResponseWriter) {

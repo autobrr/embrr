@@ -90,7 +90,7 @@ maxTransfers = 2
 			DefaultTTL:    time.Hour,
 			MaxTTL:        48 * time.Hour,
 			MaxInFlight:   80_000_000,
-			Client:        ClientLimits{RequestsPerMinute: 30, MaxTransfers: 2},
+			Client:        ClientLimits{RequestsPerMinute: 30, MaxStored: 40_000_000, MaxTransfers: 2},
 		},
 	}, cfg)
 }
@@ -128,6 +128,7 @@ func TestNew_Env(t *testing.T) {
 	t.Setenv("EMBRR__LIMITS_CLIENT_REQUESTS_PER_MINUTE", "0")
 	t.Setenv("EMBRR__LIMITS_CLIENT_MAX_TRANSFERS", "0")
 	t.Setenv("EMBRR__LIMITS_MAX_IN_FLIGHT", "3MiB")
+	t.Setenv("EMBRR__LIMITS_CLIENT_MAX_STORED", "0")
 
 	cfg, err := New(path)
 	require.NoError(t, err)
@@ -145,22 +146,34 @@ func TestNew_Env(t *testing.T) {
 	assert.Equal(t, 0, cfg.Limits.Client.RequestsPerMinute, "0 turns a client limit off")
 	assert.Equal(t, 0, cfg.Limits.Client.MaxTransfers)
 	assert.EqualValues(t, 3<<20, cfg.Limits.MaxInFlight)
+	assert.EqualValues(t, 0, cfg.Limits.Client.MaxStored, "0 turns it off, and is not replaced by the default")
 }
 
 func TestNew_LimitsFollowMaxSecretSize(t *testing.T) {
 	cfg, err := New("")
 	require.NoError(t, err)
 	assert.EqualValues(t, 8*26<<20, cfg.Limits.MaxInFlight)
+	assert.EqualValues(t, 4*26<<20, cfg.Limits.Client.MaxStored)
 
 	cfg, err = New(writeConfig(t, "[storage.memory]\nmaxSize = \"2GiB\"\n[limits]\nmaxSecretSize = \"1GiB\"\n"))
 	require.NoError(t, err, "changing only maxSecretSize leaves a valid config")
 	assert.EqualValues(t, 8<<30, cfg.Limits.MaxInFlight)
+	assert.EqualValues(t, 4<<30, cfg.Limits.Client.MaxStored)
+
+	t.Setenv("EMBRR__LIMITS_MAX_SECRET_SIZE", "100MiB")
+	t.Setenv("EMBRR__STORAGE_MEMORY_MAX_SIZE", "1GiB")
+
+	cfg, err = New("../../config.toml")
+	require.NoError(t, err, "the example config with only maxSecretSize changed is valid")
+	assert.EqualValues(t, 400<<20, cfg.Limits.Client.MaxStored)
 
 	t.Setenv("EMBRR__LIMITS_MAX_SECRET_SIZE", "1MiB")
+	t.Setenv("EMBRR__STORAGE_MEMORY_MAX_SIZE", "")
 
-	cfg, err = New(writeConfig(t, "[limits]\nmaxInFlight = \"5MiB\"\n"))
+	cfg, err = New(writeConfig(t, "[limits]\nmaxInFlight = \"5MiB\"\n[limits.client]\nmaxStored = \"3MiB\"\n"))
 	require.NoError(t, err)
 	assert.EqualValues(t, 5<<20, cfg.Limits.MaxInFlight, "a value that is set stays")
+	assert.EqualValues(t, 3<<20, cfg.Limits.Client.MaxStored)
 }
 
 func TestNew_Invalid(t *testing.T) {
@@ -190,6 +203,9 @@ func TestNew_Invalid(t *testing.T) {
 		{name: "unknown_log_level", content: "[logs]\nlevel = \"verbose\"\n"},
 		{name: "in_flight_below_secret", content: "[limits]\nmaxInFlight = \"1MiB\"\n"},
 		{name: "zero_in_flight", content: "[limits]\nmaxInFlight = 0\n"},
+		{name: "stored_below_secret", content: "[limits.client]\nmaxStored = \"1MiB\"\n"},
+		{name: "negative_stored", content: "[limits.client]\nmaxStored = -1\n"},
+		{name: "negative_in_flight", content: "[limits]\nmaxInFlight = -1\n"},
 		{name: "negative_max_transfers", content: "[limits.client]\nmaxTransfers = -1\n"},
 		{name: "negative_requests_per_minute", content: "[limits.client]\nrequestsPerMinute = -1\n"},
 		{name: "secret_below_min_blob", content: "[limits]\nmaxSecretSize = 29\n"},
