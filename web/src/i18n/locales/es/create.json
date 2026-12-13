@@ -1,15 +1,20 @@
 {
-  "title": "Comparte un secreto, una sola vez",
-  "lead": "Tu navegador lo cifra antes de enviar nada. El enlace lo abre una vez y después se borra.",
+  "hero": {
+    "share": "Comparte un secreto.",
+    "vanish": "Mira cómo desaparece."
+  },
+  "encrypted": "Cifrado de extremo a extremo",
+  "expand": "Ampliar editor",
+  "shrink": "Reducir editor",
+  "lead": "Envía un mensaje privado o un archivo con un enlace de un solo uso. Al abrirlo, desaparece.",
   "text": {
-    "label": "Secreto",
-    "placeholder": "Una contraseña, una clave de API, una nota privada…",
+    "label": "Tu secreto",
+    "placeholder": "Escribe o pega tu secreto aquí…",
     "hint": "Texto, un archivo o ambos. Ctrl+Intro crea el enlace.",
     "size": "{{size}} de {{max}}"
   },
   "file": {
     "choose": "Adjuntar un archivo",
-    "orDrop": "o suéltalo aquí",
     "drop": "Suelta el archivo para adjuntarlo",
     "limit": "hasta {{size}}",
     "remove": "Quitar {{name}}"
@@ -18,7 +23,7 @@
     "label": "Caduca en"
   },
   "submit": {
-    "idle": "Crear enlace",
+    "idle": "Crear enlace seguro",
     "encrypting": "Cifrando…",
     "uploading": "Subiendo…"
   },
@@ -35,18 +40,17 @@
   },
   "points": {
     "encrypted": {
-      "title": "Cifrado aquí",
-      "body": "La clave se queda en el enlace y nunca llega al servidor."
+      "title": "Cifrado en tu navegador",
+      "body": "Solo quien tenga el enlace podrá leer tu secreto."
     },
     "once": {
-      "title": "Se abre una vez",
-      "body": "Leerlo lo borra del servidor en el mismo paso."
+      "title": "Se borra al leerlo",
+      "body": "La primera lectura elimina tu secreto del servidor."
     },
     "expires": {
-      "title": "Caduca solo",
-      "body": "Los secretos sin leer se borran cuando se acaba el tiempo, como mucho a los {{max}}."
-    },
-    "more": "Cómo funciona"
+      "title": "Caducidad automática",
+      "body": "Los secretos sin leer desaparecen al terminar el plazo que elijas."
+    }
   },
   "sealed": {
     "title": "Tu enlace está listo",

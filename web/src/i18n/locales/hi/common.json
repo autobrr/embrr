@@ -6,16 +6,16 @@
     "howItWorks": "यह कैसे काम करता है",
     "cli": "CLI",
     "language": "भाषा",
+    "contents": "इस पेज पर",
     "skip": "सामग्री पर जाएँ"
   },
   "theme": {
-    "system": "सिस्टम",
-    "light": "हल्की",
-    "dark": "गहरी",
-    "switch": "थीम: {{current}}। {{next}} पर बदलें।"
+    "label": "थीम",
+    "dark": "डार्क",
+    "light": "लाइट",
+    "system": "सिस्टम"
   },
   "footer": {
-    "tagline": "आपके ब्राउज़र में एन्क्रिप्ट। एक बार देखने के बाद हटा दिया जाता है।",
     "source": "GitHub पर सोर्स कोड"
   },
   "actions": {

@@ -1,15 +1,20 @@
 {
-  "title": "Compartilhe um segredo, uma única vez",
-  "lead": "Seu navegador o criptografa antes de enviar qualquer coisa. O link abre o segredo uma vez e depois ele é apagado.",
+  "hero": {
+    "share": "Compartilhe um segredo.",
+    "vanish": "Veja-o desaparecer."
+  },
+  "encrypted": "Criptografia de ponta a ponta",
+  "expand": "Ampliar editor",
+  "shrink": "Reduzir editor",
+  "lead": "Envie uma mensagem privada ou um arquivo com um link de uso único. Ao abrir, o segredo desaparece.",
   "text": {
-    "label": "Segredo",
-    "placeholder": "Uma senha, uma chave de API, uma anotação privada…",
+    "label": "Seu segredo",
+    "placeholder": "Digite ou cole seu segredo aqui…",
     "hint": "Texto, um arquivo ou os dois. Ctrl+Enter cria o link.",
     "size": "{{size}} de {{max}}"
   },
   "file": {
     "choose": "Anexar um arquivo",
-    "orDrop": "ou solte aqui",
     "drop": "Solte o arquivo para anexá-lo",
     "limit": "até {{size}}",
     "remove": "Remover {{name}}"
@@ -18,7 +23,7 @@
     "label": "Expira em"
   },
   "submit": {
-    "idle": "Criar link",
+    "idle": "Criar link seguro",
     "encrypting": "Criptografando…",
     "uploading": "Enviando…"
   },
@@ -35,18 +40,17 @@
   },
   "points": {
     "encrypted": {
-      "title": "Criptografado aqui",
-      "body": "A chave fica no link e nunca chega ao servidor."
+      "title": "Criptografia no navegador",
+      "body": "Só quem tem o link pode ler seu segredo."
     },
     "once": {
-      "title": "Abre uma vez",
-      "body": "Ler o segredo o apaga do servidor na mesma etapa."
+      "title": "Apagado após a leitura",
+      "body": "A primeira leitura apaga o segredo do servidor."
     },
     "expires": {
-      "title": "Expira sozinho",
-      "body": "Segredos não lidos são apagados quando o tempo acaba, no máximo depois de {{max}}."
-    },
-    "more": "Como funciona"
+      "title": "Expiração automática",
+      "body": "Segredos não lidos desaparecem após o prazo que você escolher."
+    }
   },
   "sealed": {
     "title": "Seu link está pronto",

@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Guide, Section } from "@components/guide";
 import { currentLanguage } from "@app/i18n";
 import { CodeBlock } from "@components/ui";
 import { CARD, LINK } from "@utils/styles";
@@ -28,15 +28,17 @@ export function Cli() {
   const lang = currentLanguage();
   const sampleLink = `${server}/s/Kx7mP2nQa81Z#iZcjqbPIBnrWwHHkv_KDWeDcUr9hi3A0oMaVbgCVLrg`;
 
-  return (
-    <article className="mx-auto max-w-3xl">
-      <header className="mb-12">
-        <p className="text-sm font-medium text-ember">{t("eyebrow")}</p>
-        <h1 className="mt-2 text-balance text-3xl font-semibold tracking-tight text-ink sm:text-4xl">{t("title")}</h1>
-        <p className="mt-4 max-w-2xl text-pretty text-base leading-relaxed text-ink-2 sm:text-lg">{t("lead")}</p>
-      </header>
+  const sections = {
+    install: t("install.title"),
+    server: t("server.title"),
+    create: t("create.title"),
+    view: t("view.title"),
+    version: t("version.title"),
+  };
 
-      <Section title={t("install.title")}>
+  return (
+    <Guide eyebrow={t("eyebrow")} title={t("title")} lead={t("lead")} sections={sections}>
+      <Section id="install" title={sections.install}>
         <p>
           {t("install.release")}{" "}
           <a href={RELEASES_URL} target="_blank" rel="noopener noreferrer" className={LINK}>{t("install.releasesLink")}</a>
@@ -45,7 +47,7 @@ export function Cli() {
         <CodeBlock code="go install github.com/autobrr/embrr/cmd/embrr@latest"/>
       </Section>
 
-      <Section title={t("server.title")}>
+      <Section id="server" title={sections.server}>
         <p>{t("server.body")}</p>
         <CodeBlock code={`export EMBRR_SERVER=${server}`}/>
         <p>{t("server.config")}</p>
@@ -53,7 +55,7 @@ export function Cli() {
         <p className="text-sm text-ink-3">{t("server.order")}</p>
       </Section>
 
-      <Section title={t("create.title")}>
+      <Section id="create" title={sections.create}>
         <p>{t("create.body")}</p>
         <Example label={t("create.examples.text")} code={"embrr create --text 'correct horse battery staple'"}/>
         <Example label={t("create.examples.stdin")} code={"pass show db/prod | embrr create --ttl 1h"}/>
@@ -63,7 +65,7 @@ export function Cli() {
         <Flags flags={CREATE_FLAGS} t={t}/>
       </Section>
 
-      <Section title={t("view.title")}>
+      <Section id="view" title={sections.view}>
         <p>{t("view.body")}</p>
         <Example label={t("view.examples.print")} code={`embrr view '${sampleLink}'`}/>
         <Example label={t("view.examples.output")} code={`embrr view --output ~/Downloads/ '${sampleLink}'`}/>
@@ -73,25 +75,13 @@ export function Cli() {
         <p className="text-sm text-ink-3">{t("view.quote")}</p>
       </Section>
 
-      <Section title={t("version.title")}>
+      <Section id="version" title={sections.version}>
         <p>{t("version.body")}</p>
         <CodeBlock code="embrr version"/>
       </Section>
-    </article>
+    </Guide>
   );
 }
-
-interface SectionProps {
-  title: string;
-  children: ReactNode;
-}
-
-const Section = ({ title, children }: SectionProps) => (
-  <section className="mt-14 first-of-type:mt-0">
-    <h2 className="mb-4 text-xl font-semibold tracking-tight text-ink">{title}</h2>
-    <div className="space-y-3 text-[15px] leading-relaxed text-ink-2">{children}</div>
-  </section>
-);
 
 interface ExampleProps {
   label: string;

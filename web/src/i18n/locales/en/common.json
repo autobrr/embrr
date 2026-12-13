@@ -6,16 +6,16 @@
     "howItWorks": "How it works",
     "cli": "CLI",
     "language": "Language",
+    "contents": "On this page",
     "skip": "Skip to content"
   },
   "theme": {
-    "system": "system",
-    "light": "light",
-    "dark": "dark",
-    "switch": "Theme: {{current}}. Switch to {{next}}."
+    "label": "Theme",
+    "dark": "Dark",
+    "light": "Light",
+    "system": "System"
   },
   "footer": {
-    "tagline": "Encrypted in your browser. Deleted after one view.",
     "source": "Source on GitHub"
   },
   "actions": {

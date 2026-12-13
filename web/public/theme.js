@@ -5,11 +5,11 @@
   try {
     saved = localStorage.getItem("embrr-theme");
   } catch (e) {
-    // Storage can be blocked; the system preference still applies.
+    // Storage can be blocked. Keep the dark default.
   }
 
   var prefersLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
-  var dark = saved === "dark" || (saved !== "light" && !prefersLight);
+  var dark = saved === "system" ? !prefersLight : saved !== "light";
 
   document.documentElement.classList.toggle("dark", dark);
 })();

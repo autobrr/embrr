@@ -10,7 +10,7 @@ export function NotFound() {
   const { t } = useTranslation();
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="result mx-auto max-w-2xl">
       <div className={classNames(CARD, "px-5 py-8 sm:px-10 sm:py-12")}>
         <StatePanel
           icon={<Compass className="size-6" aria-hidden="true"/>}

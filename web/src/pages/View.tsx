@@ -154,7 +154,7 @@ export function ViewSecret() {
   };
 
   return (
-    <div ref={container} className="mx-auto max-w-2xl">
+    <div ref={container} className="result mx-auto max-w-2xl">
       {state.kind === "revealed"
         ? (
           <>
@@ -162,7 +162,8 @@ export function ViewSecret() {
             <BurnThrough paper={<StateCard state={{ kind: "revealing", expiresAt: state.expiresAt }}/>}>
               <Revealed envelope={state.envelope}/>
             </BurnThrough>
-            <div className="mt-6 flex justify-center">
+            {/* A second tap on Reveal could otherwise leave a short secret before the fire clears. */}
+            <div className="new-secret mt-6 flex justify-center">
               <Link to="/" className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-ink-2 transition hover:bg-surface-2 hover:text-ink cursor-pointer">
                 <Plus className="size-4" aria-hidden="true"/>
                 {t("actions.newSecret")}

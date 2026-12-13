@@ -11,22 +11,21 @@ const readChoice = (): ThemeChoice => {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
 
-    return saved === "light" || saved === "dark" ? saved : "system";
+    return saved === "light" || saved === "dark" || saved === "system" ? saved : "dark";
   } catch {
-    return "system";
+    return "dark";
   }
 };
 
 let choice = readChoice();
 const listeners = new Set<() => void>();
 
-// Dark is the default whenever the system does not ask for light.
 const isDark = () => choice === "dark" || (choice === "system" && !media.matches);
 
 const apply = () => {
   const dark = isDark();
   document.documentElement.classList.toggle("dark", dark);
-  document.querySelector("meta[name=theme-color]")?.setAttribute("content", dark ? "#151210" : "#faf6f2");
+  document.querySelector("meta[name=theme-color]")?.setAttribute("content", dark ? "#0c0b10" : "#faf7f6");
 };
 
 media.addEventListener("change", () => {
@@ -41,11 +40,7 @@ export const setTheme = (next: ThemeChoice) => {
   choice = next;
 
   try {
-    if (next === "system") {
-      localStorage.removeItem(STORAGE_KEY);
-    } else {
-      localStorage.setItem(STORAGE_KEY, next);
-    }
+    localStorage.setItem(STORAGE_KEY, next);
   } catch {
     // Without storage the choice lasts until the page closes.
   }
