@@ -9,6 +9,47 @@
   <meta name="theme-color" content="#0c0b10"/>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg"/>
   <title>embrr</title>
+  <meta name="description" content="Share encrypted text or a file with a one-time link. The server deletes the secret as soon as it’s opened."/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="embrr"/>
+  <meta property="og:title" content="embrr: One-time secret sharing"/>
+  <meta property="og:description" content="Share encrypted text or a file with a one-time link. The server deletes the secret as soon as it’s opened."/>
+  <meta property="og:image" content="https://embrr.autobrr.com/embrr-social.jpg"/>
+  <meta property="og:image:type" content="image/jpeg"/>
+  <meta property="og:image:width" content="1200"/>
+  <meta property="og:image:height" content="630"/>
+  <meta property="og:image:alt" content="embrr. Share a secret once. An envelope burns in a campfire at dusk."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <script id="discord:component-embed" type="application/json">
+    {
+      "component": {
+        "type": 17,
+        "accent_color": 16480806,
+        "components": [
+          {
+            "type": 12,
+            "items": [{
+              "media": { "url": "https://embrr.autobrr.com/embrr-social.jpg" },
+              "description": "embrr. Share a secret once. An envelope burns in a campfire at dusk."
+            }]
+          },
+          {
+            "type": 10,
+            "content": "## [embrr: One-time secret sharing](https://embrr.autobrr.com/)\nShare encrypted text or a file with a one-time link. The server deletes the secret as soon as it’s opened.\n-# by the autobrr team"
+          },
+          { "type": 14 },
+          {
+            "type": 1,
+            "components": [
+              { "type": 2, "style": 5, "label": "Install CLI", "url": "https://embrr.autobrr.com/cli#install" },
+              { "type": 2, "style": 5, "label": "Install Server", "url": "https://github.com/autobrr/embrr#install" },
+              { "type": 2, "style": 5, "label": "GitHub", "url": "https://github.com/autobrr/embrr" }
+            ]
+          }
+        ]
+      }
+    }
+  </script>
   <script id="embrr-config" type="application/json">{{.Config}}</script>
   <!-- Sets the theme before the first paint. It is a file because the CSP allows no inline script. -->
   <script src="./theme.js" vite-ignore></script>
