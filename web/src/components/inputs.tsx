@@ -1,6 +1,6 @@
-import { useId, useRef } from "react";
+import { useId } from "react";
 import { useTranslation } from "react-i18next";
-import { File as FileIcon, FileArchive, FileImage, FileText, Paperclip, Upload, X } from "lucide-react";
+import { ChevronDown, Clock3, File as FileIcon, FileArchive, FileImage, FileText, Paperclip, Upload, X } from "lucide-react";
 
 import { classNames, formatBytes } from "@utils/utils";
 
@@ -34,13 +34,12 @@ interface FileFieldProps {
 export function FileField({ file, dragging, maxBytes, disabled, onPick, onClear }: FileFieldProps) {
   const { t, i18n } = useTranslation("create");
   const inputId = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
 
   if (file) {
     const Icon = fileIcon(file.type);
 
     return (
-      <div className="flex items-center gap-3 rounded-xl border border-line bg-surface-2 p-3">
+      <div className="flex w-full items-center gap-2 rounded-lg bg-surface-2 p-1">
         <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-ember-soft text-ember">
           <Icon className="size-5" aria-hidden="true"/>
         </div>
@@ -50,12 +49,7 @@ export function FileField({ file, dragging, maxBytes, disabled, onPick, onClear 
         </div>
         <button
           type="button"
-          onClick={() => {
-            onClear();
-            if (inputRef.current) {
-              inputRef.current.value = "";
-            }
-          }}
+          onClick={onClear}
           disabled={disabled}
           className="inline-flex size-9 items-center justify-center rounded-lg text-ink-3 transition hover:bg-surface hover:text-ink cursor-pointer disabled:cursor-not-allowed"
         >
@@ -69,7 +63,6 @@ export function FileField({ file, dragging, maxBytes, disabled, onPick, onClear 
   return (
     <div>
       <input
-        ref={inputRef}
         id={inputId}
         type="file"
         className="peer sr-only"
@@ -84,24 +77,13 @@ export function FileField({ file, dragging, maxBytes, disabled, onPick, onClear 
       />
       <label
         htmlFor={inputId}
-        className={classNames(
-          "flex items-center gap-3 rounded-xl border border-dashed px-4 py-3.5 text-sm transition peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ember",
-          dragging ? "border-ember bg-ember-soft text-ink" : "border-line-strong text-ink-2 hover:border-ink-3 hover:bg-surface-2",
-          disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"
-        )}
+        title={t("file.limit", { size: formatBytes(maxBytes, i18n.language) })}
+        className={classNames("attach", disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer")}
       >
         {dragging
-          ? <Upload className="size-4 shrink-0 text-ember" aria-hidden="true"/>
-          : <Paperclip className="size-4 shrink-0 text-ink-3" aria-hidden="true"/>}
-        <span className="flex-1">
-          {dragging ? t("file.drop") : (
-            <>
-              <span className="font-medium text-ink">{t("file.choose")}</span>{" "}
-              <span>{t("file.orDrop")}</span>
-            </>
-          )}
-        </span>
-        <span className="shrink-0 text-xs text-ink-3">{t("file.limit", { size: formatBytes(maxBytes, i18n.language) })}</span>
+          ? <Upload className="size-4 shrink-0" aria-hidden="true"/>
+          : <Paperclip className="size-4 shrink-0" aria-hidden="true"/>}
+        {dragging ? t("file.drop") : t("file.choose")}
       </label>
     </div>
   );
@@ -115,31 +97,19 @@ interface LifetimePickerProps {
   format: (seconds: number) => string;
 }
 
-// LifetimePicker is a radio group, so arrow keys move between lifetimes as a screen reader expects.
 export function LifetimePicker({ options, value, onChange, disabled, format }: LifetimePickerProps) {
   const { t } = useTranslation("create");
-  const name = useId();
 
   return (
-    <fieldset disabled={disabled}>
-      <legend className="mb-2 text-sm font-medium text-ink">{t("lifetime.label")}</legend>
-      <div className={classNames("grid gap-1.5 rounded-xl border border-line bg-surface-2 p-1", options.length > 3 ? "grid-cols-3 sm:grid-cols-6" : "grid-cols-3")}>
-        {options.map((seconds) => (
-          <label key={seconds} className="relative cursor-pointer has-disabled:cursor-not-allowed">
-            <input
-              type="radio"
-              name={name}
-              value={seconds}
-              checked={seconds === value}
-              onChange={() => onChange(seconds)}
-              className="peer sr-only"
-            />
-            <span className="flex h-9 items-center justify-center rounded-lg px-2 text-sm whitespace-nowrap text-ink-2 transition peer-checked:bg-surface peer-checked:font-semibold peer-checked:text-ink peer-checked:shadow-sm peer-checked:ring-1 peer-checked:ring-line-strong peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-ember hover:text-ink">
-              {format(seconds)}
-            </span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
+    <label className="lifetime">
+      <span><Clock3 className="size-[17px]" aria-hidden="true"/>{t("lifetime.label")}</span>
+      <span className="select-overlay duration">
+        {format(value)}
+        <ChevronDown className="size-4" aria-hidden="true"/>
+        <select aria-label={t("lifetime.label")} disabled={disabled} value={value} onChange={(e) => onChange(Number(e.target.value))}>
+          {options.map((seconds) => <option key={seconds} value={seconds}>{format(seconds)}</option>)}
+        </select>
+      </span>
+    </label>
   );
 }

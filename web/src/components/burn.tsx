@@ -20,8 +20,8 @@ const HELD = LOBES[0] + BITES[0] + ROUGH[0];
 const RAMP = 60;
 
 // Sparks thrown a second by each pixel of burning edge, and the few thrown as the paper catches.
-const SPARKS = 0.08;
-const FIRST_SPARKS = 6;
+const SPARKS = 0.12;
+const FIRST_SPARKS = 14;
 
 // How far the canvas reaches past the cards for the sparks that leave them, in CSS pixels. To the
 // sides it takes only the room the page has, since a canvas wider than the page would scroll it.
@@ -35,7 +35,7 @@ const SOOT = "#150b06";
 
 // The glow of the edge is a stack of wide, faint lines, each [line width, opacity]. A canvas
 // shadow would be softer, but blurring one this size on every frame is slow in some browsers.
-const GLOW = [[18, 0.05], [12, 0.09], [7, 0.16], [4, 0.3]] as const;
+const GLOW = [[44, 0.04], [24, 0.08], [13, 0.14], [7, 0.24], [4, 0.42]] as const;
 
 const hash = (x: number, y: number) => {
   const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
@@ -163,7 +163,7 @@ const burn = (sheet: HTMLElement, under: HTMLElement, canvas: HTMLCanvasElement,
   let burning = true;
   let time = 0;
   let last = performance.now();
-  let owed = FIRST_SPARKS;
+  let owed = 0;
   let raf = 0;
 
   const draw = (now: number) => {
@@ -243,12 +243,12 @@ const burn = (sheet: HTMLElement, under: HTMLElement, canvas: HTMLCanvasElement,
         const next = (i + 1) % count;
         const heat = noise(seed + Math.cos(TAU * i / count) * 5, Math.sin(TAU * i / count) * 5 + time * 1.6);
 
-        if (heat > 0.48) {
+        if (heat > 0.39) {
           aglow.moveTo(xs[i], ys[i]);
           aglow.lineTo(xs[next], ys[next]);
         }
 
-        if (heat > 0.64) {
+        if (heat > 0.59) {
           white.moveTo(xs[i], ys[i]);
           white.lineTo(xs[next], ys[next]);
         }
@@ -288,13 +288,26 @@ const burn = (sheet: HTMLElement, under: HTMLElement, canvas: HTMLCanvasElement,
         ctx.stroke(aglow);
       }
       ctx.globalAlpha = 1;
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 3;
       ctx.stroke(aglow);
       ctx.strokeStyle = hot;
       ctx.lineWidth = 1.5;
       ctx.stroke(white);
       ctx.restore();
 
+      // The first flash lights the button, then fades as the edge travels outwards.
+      if (time < CATCH * 2) {
+        const progress = time / (CATCH * 2);
+        const size = 68 + 140 * progress;
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = Math.sin(Math.PI * progress) * (1 - progress);
+        ctx.drawImage(glow, ox - size, oy - size, size * 2, size * 2);
+        ctx.restore();
+      }
+
+      // Emit the initial burst over the ignition, while the hole is still small.
+      owed += FIRST_SPARKS * (Math.min(1, time / CATCH) - Math.min(1, (time - dt) / CATCH));
       for (owed += dt * SPARKS * TAU * radius * inside / count; owed >= 1; owed--) {
         const i = Math.floor(Math.random() * count);
         if (xs[i] < 0 || xs[i] > width || ys[i] < 0 || ys[i] > height) {
@@ -302,11 +315,12 @@ const burn = (sheet: HTMLElement, under: HTMLElement, canvas: HTMLCanvasElement,
         }
 
         const away = Math.hypot(xs[i] - ox, ys[i] - oy) || 1;
+        const kick = time < CATCH ? 220 : 35;
         sparks.push({
           x: xs[i],
           y: ys[i],
-          vx: (xs[i] - ox) / away * 30 + (Math.random() - 0.5) * 120,
-          vy: (ys[i] - oy) / away * 30 - 90 - Math.random() * 190,
+          vx: (xs[i] - ox) / away * kick + (Math.random() - 0.5) * 120,
+          vy: (ys[i] - oy) / away * kick - 90 - Math.random() * 190,
           age: 0,
           life: 0.45 + Math.random() * 0.65,
           size: 1 + Math.random() * Math.random() * 1.8,
@@ -335,7 +349,7 @@ const burn = (sheet: HTMLElement, under: HTMLElement, canvas: HTMLCanvasElement,
 
       const warmth = 1 - s.age / s.life;
       const alpha = Math.min(1, warmth * 2);
-      const halo = s.size * 5;
+      const halo = s.size * 7;
       const streak = new Path2D();
       streak.moveTo(s.x, s.y);
       streak.lineTo(s.x - s.vx * 0.025, s.y - s.vy * 0.025);

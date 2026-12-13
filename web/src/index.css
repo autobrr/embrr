@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/space-grotesk";
+@import "./layout.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -8,19 +10,22 @@
 :root {
   color-scheme: light;
 
-  --canvas: #faf6f2;
-  --surface: #ffffff;
-  --surface-2: #f4eee8;
-  --line: #e9dfd6;
-  --line-strong: #d5c6b9;
-  --ink: #1f1814;
-  --ink-2: #5b4d44;
-  --ink-3: #85766b;
-  --ember: #c2410c;
-  --ember-strong: #c2410c;
-  --ember-ink: #ffffff;
-  --ember-soft: #fdede2;
-  --glow: rgb(234 88 12 / 0.12);
+  --canvas: #faf7f6;
+  --surface: #fff;
+  --surface-2: #fff9f7;
+  --line: #e6d9d5;
+  --line-strong: #c9b9b3;
+  --ink: #271921;
+  --ink-2: #624e55;
+  --ink-3: #786369;
+  --ember: #b93e0b;
+  --accent-middle: #d3371a;
+  --accent-end: #c94d0a;
+  --ember-strong: #c73d0a;
+  --ember-ink: #fff;
+  --ember-soft: #ffede3;
+  --aura: #ff6a2514;
+  --shadow: #48150017;
   --danger: #b42318;
   --danger-soft: #fdeceb;
   --ok: #23774a;
@@ -34,26 +39,29 @@
 .dark {
   color-scheme: dark;
 
-  --canvas: #151210;
-  --surface: #1c1816;
-  --surface-2: #241f1c;
-  --line: #312a25;
-  --line-strong: #463c35;
-  --ink: #f4ede7;
-  --ink-2: #bcafa5;
-  --ink-3: #8b7d72;
-  --ember: #ff8f45;
-  --ember-strong: #fb7a26;
-  --ember-ink: #1c0d03;
-  --ember-soft: rgb(251 122 38 / 0.12);
-  --glow: rgb(251 122 38 / 0.10);
+  --canvas: #0c0b10;
+  --surface: #19171e;
+  --surface-2: #111015;
+  --ink: #fffaf8;
+  --ink-2: #c5bec6;
+  --ink-3: #aaa1ac;
+  --line: #38323b;
+  --line-strong: #50434c;
+  --ember: #ff9469;
+  --accent-middle: #ff5439;
+  --accent-end: #ff8540;
+  --ember-strong: #ff7949;
+  --ember-ink: #20090b;
+  --ember-soft: #ff7b4317;
+  --aura: #f44d2626;
+  --shadow: #08030761;
   --danger: #ff8a7a;
   --danger-soft: rgb(255 110 90 / 0.10);
   --ok: #7fd3a3;
   --ok-soft: rgb(110 210 150 / 0.10);
   --ash: #6f6762;
-  --flame: #fb7a26;
-  --flame-hot: #fde68a;
+  --flame: #ff672b;
+  --flame-hot: #ffe8ac;
 }
 
 @theme inline {
@@ -80,6 +88,7 @@
   /* Geist covers Latin, Greek and Cyrillic. Chinese, Hindi and Arabic fall through to the system's
      fonts for those scripts. */
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Noto Sans", "Noto Sans Arabic", "Noto Sans Devanagari", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-heading: "Space Grotesk Variable", var(--font-sans);
   --font-mono: "Geist Mono Variable", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 }
 
@@ -92,9 +101,6 @@
   body {
     min-height: 100dvh;
     background-color: var(--canvas);
-    /* One soft glow at the top of the page, the ember's light. */
-    background-image: radial-gradient(56rem 26rem at 50% -8rem, var(--glow), transparent 70%);
-    background-repeat: no-repeat;
     color: var(--ink);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;

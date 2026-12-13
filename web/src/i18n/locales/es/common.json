@@ -6,16 +6,16 @@
     "howItWorks": "Cómo funciona",
     "cli": "CLI",
     "language": "Idioma",
+    "contents": "En esta página",
     "skip": "Saltar al contenido"
   },
   "theme": {
-    "system": "el del sistema",
-    "light": "claro",
-    "dark": "oscuro",
-    "switch": "Tema: {{current}}. Cambiar a {{next}}."
+    "label": "Tema",
+    "dark": "Oscuro",
+    "light": "Claro",
+    "system": "Sistema"
   },
   "footer": {
-    "tagline": "Cifrado en tu navegador. Se borra tras verlo una vez.",
     "source": "Código en GitHub"
   },
   "actions": {

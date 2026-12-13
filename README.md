@@ -2,6 +2,8 @@
 
 Share a secret once. Text or a file is encrypted in your browser or terminal, stored on the server as bytes it cannot read, and deleted the moment it is opened.
 
+![The embrr start page with the secret editor, file attachment button and expiry selector](docs/screenshots/start-page.png)
+
 * end-to-end encrypted with AES-256-GCM, the key never leaves the link
 * one view, then it is gone, or it expires on its own
 * single server binary with the web UI embedded, in English, Chinese, Spanish, Hindi, Arabic and Portuguese

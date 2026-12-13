@@ -1,15 +1,20 @@
 {
-  "title": "Share a secret, once",
-  "lead": "Your browser encrypts it before anything is sent. The link opens it one time, then it is deleted.",
+  "hero": {
+    "share": "Share a secret.",
+    "vanish": "Watch it vanish."
+  },
+  "encrypted": "End-to-end encrypted",
+  "expand": "Expand editor",
+  "shrink": "Shrink editor",
+  "lead": "Send a private message or file with a one-time link. Once opened, it’s gone.",
   "text": {
-    "label": "Secret",
-    "placeholder": "A password, an API key, a private note…",
+    "label": "Your secret",
+    "placeholder": "Type or paste your secret here…",
     "hint": "Text, a file, or both. Ctrl+Enter creates the link.",
     "size": "{{size}} of {{max}}"
   },
   "file": {
     "choose": "Attach a file",
-    "orDrop": "or drop one here",
     "drop": "Drop the file to attach it",
     "limit": "up to {{size}}",
     "remove": "Remove {{name}}"
@@ -18,7 +23,7 @@
     "label": "Expires after"
   },
   "submit": {
-    "idle": "Create link",
+    "idle": "Create secure link",
     "encrypting": "Encrypting…",
     "uploading": "Uploading…"
   },
@@ -35,18 +40,17 @@
   },
   "points": {
     "encrypted": {
-      "title": "Encrypted here",
-      "body": "The key stays in the link and never reaches the server."
+      "title": "Encrypted in your browser",
+      "body": "Only someone with the link can read your secret."
     },
     "once": {
-      "title": "Opens once",
-      "body": "Reading it deletes it from the server in the same step."
+      "title": "Burns after reading",
+      "body": "The first read deletes your secret from the server."
     },
     "expires": {
-      "title": "Expires on its own",
-      "body": "Unread secrets are deleted when time runs out, after {{max}} at most."
-    },
-    "more": "How it works"
+      "title": "Automatic expiry",
+      "body": "Unread secrets disappear after the time you choose."
+    }
   },
   "sealed": {
     "title": "Your link is ready",

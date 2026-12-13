@@ -20,9 +20,9 @@ interface WordmarkProps {
 }
 
 export const Wordmark = ({ className }: WordmarkProps) => (
-  <span className={classNames("inline-flex items-center gap-2", className)} dir="ltr">
-    <EmberMark className="size-6"/>
-    <span className="text-lg font-semibold tracking-tight text-ink">embrr</span>
+  <span className={classNames("wordmark inline-flex items-center gap-1", className)} dir="ltr">
+    <EmberMark className="h-10 w-9"/>
+    <span className="text-[29px] font-bold tracking-[-0.06em] text-ink">embrr</span>
   </span>
 );
 

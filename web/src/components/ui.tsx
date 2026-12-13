@@ -136,7 +136,7 @@ export const StatePanel = ({ icon, title, children, actions, tone = "ember" }: S
     <div
       className={classNames(
         "mb-5 flex size-14 items-center justify-center rounded-2xl",
-        tone === "ember" && "bg-ember-soft text-ember",
+        tone === "ember" && "state-icon bg-ember-soft text-ember",
         tone === "muted" && "bg-surface-2 text-ink-3",
         tone === "danger" && "bg-danger-soft text-danger"
       )}

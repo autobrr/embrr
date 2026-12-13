@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { Check, ChevronDown, X } from "lucide-react";
@@ -6,6 +5,7 @@ import { Check, ChevronDown, X } from "lucide-react";
 import { CARD, LINK } from "@utils/styles";
 import { appConfig, classNames, formatBytes, formatDuration, serverUrl } from "@utils/utils";
 import { OVERHEAD } from "@lib/secret";
+import { Guide, Section } from "@components/guide";
 import { currentLanguage } from "@app/i18n";
 
 const PROTOCOL_URL = "https://github.com/autobrr/embrr/blob/main/docs/protocol.md";
@@ -35,15 +35,21 @@ export function HowItWorks() {
   const lang = i18n.language;
   const server = serverUrl();
 
-  return (
-    <article className="mx-auto max-w-3xl">
-      <header className="mb-12">
-        <p className="text-sm font-medium text-ember">{t("eyebrow")}</p>
-        <h1 className="mt-2 text-balance text-3xl font-semibold tracking-tight text-ink sm:text-4xl">{t("title")}</h1>
-        <p className="mt-4 max-w-2xl text-pretty text-base leading-relaxed text-ink-2 sm:text-lg">{t("lead")}</p>
-      </header>
+  const sections = {
+    flow: t("flow.title"),
+    server: t("server.title"),
+    link: t("link.title"),
+    crypto: t("crypto.title"),
+    once: t("once.title"),
+    token: t("token.title"),
+    limits: t("limits.title"),
+    caveats: t("caveats.title"),
+    faq: t("faq.title"),
+  };
 
-      <Section title={t("flow.title")}>
+  return (
+    <Guide eyebrow={t("eyebrow")} title={t("title")} lead={t("lead")} sections={sections}>
+      <Section id="flow" title={sections.flow}>
         <ol className="space-y-5">
           {STEPS.map((step, i) => (
             <li key={step} className="flex gap-4">
@@ -57,7 +63,7 @@ export function HowItWorks() {
         </ol>
       </Section>
 
-      <Section title={t("server.title")}>
+      <Section id="server" title={sections.server}>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className={classNames(CARD, "p-5")}>
             <h3 className="mb-3 text-sm font-semibold text-ink">{t("server.stored")}</h3>
@@ -85,7 +91,7 @@ export function HowItWorks() {
         <p className="mt-4 text-sm text-ink-3">{t("server.note")}</p>
       </Section>
 
-      <Section title={t("link.title")}>
+      <Section id="link" title={sections.link}>
         <p>{t("link.body")}</p>
         <div className="mt-5 overflow-x-auto rounded-xl border border-line bg-surface-2 px-4 py-4 font-mono text-[13px] leading-loose" dir="ltr">
           <span className="whitespace-nowrap">
@@ -108,7 +114,7 @@ export function HowItWorks() {
         </dl>
       </Section>
 
-      <Section title={t("crypto.title")}>
+      <Section id="crypto" title={sections.crypto}>
         <p>{t("crypto.body")}</p>
         <div className={classNames(CARD, "mt-5 overflow-hidden")}>
           <table className="w-full text-start text-sm">
@@ -128,18 +134,18 @@ export function HowItWorks() {
         </p>
       </Section>
 
-      <Section title={t("once.title")}>
+      <Section id="once" title={sections.once}>
         <p>{t("once.read")}</p>
         <p>{t("once.load")}</p>
         <p>{t("once.expiry", { min: formatDuration(appConfig.ttl.min, lang), max: formatDuration(appConfig.ttl.max, lang) })}</p>
       </Section>
 
-      <Section title={t("token.title")}>
+      <Section id="token" title={sections.token}>
         <p>{t("token.body")}</p>
         <p>{t("token.wrong")}</p>
       </Section>
 
-      <Section title={t("limits.title")}>
+      <Section id="limits" title={sections.limits}>
         <dl className={classNames(CARD, "grid divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0 rtl:sm:divide-x-reverse")}>
           <Limit label={t("limits.size")} value={formatBytes(appConfig.maxSecretSize - OVERHEAD, lang)}/>
           <Limit label={t("limits.default")} value={formatDuration(appConfig.ttl.default, lang)}/>
@@ -148,7 +154,7 @@ export function HowItWorks() {
         <p className="mt-4 text-sm text-ink-3">{t("limits.note")}</p>
       </Section>
 
-      <Section title={t("caveats.title")}>
+      <Section id="caveats" title={sections.caveats}>
         <ul className="space-y-4">
           {CAVEATS.map((item) => (
             <li key={item} className="border-s-2 border-ember/50 ps-4">
@@ -159,7 +165,7 @@ export function HowItWorks() {
         </ul>
       </Section>
 
-      <Section title={t("faq.title")}>
+      <Section id="faq" title={sections.faq}>
         <div className={classNames(CARD, "divide-y divide-line")}>
           {FAQ.map((item) => (
             <details key={item} className="group px-5 py-1">
@@ -176,21 +182,9 @@ export function HowItWorks() {
       <p className="mt-12 text-center">
         <Link to="/" className={LINK}>{t("cta")}</Link>
       </p>
-    </article>
+    </Guide>
   );
 }
-
-interface SectionProps {
-  title: string;
-  children: ReactNode;
-}
-
-const Section = ({ title, children }: SectionProps) => (
-  <section className="mt-14 first-of-type:mt-0">
-    <h2 className="mb-4 text-xl font-semibold tracking-tight text-ink">{title}</h2>
-    <div className="space-y-3 text-[15px] leading-relaxed text-ink-2">{children}</div>
-  </section>
-);
 
 interface LimitProps {
   label: string;
