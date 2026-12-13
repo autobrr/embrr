@@ -10,7 +10,11 @@ Share a secret once. Text or a file is encrypted in your browser or terminal, st
 * CLI for scripts and CI
 * in-memory or Redis storage
 
-How the link, the encryption and the API work is in [docs/protocol.md](docs/protocol.md).
+**Quantum-resistant encryption.** For each secret, the browser or CLI generates a random 256-bit master key and derives an AES-256-GCM encryption key from it. [NIST expects AES-256 to resist known quantum attacks](https://csrc.nist.gov/projects/post-quantum-cryptography/faqs).
+
+The master key travels in the part of the link after `#`, so embrr needs no public-key exchange to share it. Anyone with the full link can open an unread, unexpired secret. Use a private channel you trust to send the link.
+
+See [docs/protocol.md](docs/protocol.md) for the link format, encryption details and API.
 
 ## Install
 
