@@ -2,7 +2,7 @@
 # multi-platform image names its index, so it pins every platform at once.
 #
 # The web build is the same on every platform, so it runs once, on the builder's.
-FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS web-builder
+FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS web-builder
 
 # The first pnpm call below makes Corepack download the pnpm in packageManager and check it against
 # the hash there. That package then downloads its native binary and checks npm's registry
@@ -48,7 +48,7 @@ RUN --network=none --mount=target=. \
       -X github.com/autobrr/embrr/internal/buildinfo.Date=${BUILDTIME}" \
       -o /out/bin/embrr-server ./cmd/embrr-server
 
-FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS runner
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS runner
 
 LABEL org.opencontainers.image.source="https://github.com/autobrr/embrr"
 LABEL org.opencontainers.image.base.name="alpine:3.24"
